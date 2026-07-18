@@ -1,0 +1,4 @@
+ALTER TABLE projects
+    ADD COLUMN IF NOT EXISTS governance_updated_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS governance_updated_by TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS governance_revision INTEGER NOT NULL DEFAULT 0;

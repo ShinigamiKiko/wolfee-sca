@@ -1,0 +1,137 @@
+.app  { display:flex; height:100vh; overflow:hidden }
+.shell{ flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden }
+
+.nav{
+  width:228px; flex-shrink:0; background:var(--white);
+  border-right:1px solid var(--border); display:flex; flex-direction:column;
+  overflow:hidden; transition:width .22s cubic-bezier(.4,0,.2,1);
+}
+
+.nav-brand{
+  padding:8px 10px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.nav-logo{ display:block; width:100%; max-width:104px; height:auto }
+
+.nav-items{ flex:1; padding:8px 8px; overflow-y:auto; display:flex; flex-direction:column; gap:2px }
+.nav-items::-webkit-scrollbar{ width:0 }
+
+.nav-ico{
+  display:flex; align-items:center; gap:9px; width:100%; padding:8px 10px;
+  border-radius:8px; cursor:pointer; border:none; background:none;
+  font-family:var(--sans); font-size:12px; font-weight:600; color:var(--sub);
+  transition:all .13s; text-align:left; position:relative;
+}
+.nav-ico:hover{ background:var(--bg); color:var(--text) }
+.nav-ico:hover svg{ stroke:var(--text) }
+.nav-ico.on{ background:rgba(26,95,255,.09); color:var(--accent) }
+.nav-ico.on svg{ stroke:var(--accent) }
+.nav-ico svg{ stroke:var(--dim); flex-shrink:0; transition:stroke .13s }
+.nav-ico .nav-badge{
+  margin-left:auto; font-size:9px; font-family:var(--mono); font-weight:600;
+  padding:2px 6px; border-radius:8px;
+  background:rgba(224,40,74,.1); color:var(--crit);
+  border:1px solid rgba(224,40,74,.18);
+}
+.nav-ico.on .nav-badge{ background:rgba(26,95,255,.1); color:var(--accent); border-color:rgba(26,95,255,.2) }
+.nav-ico.disabled{ opacity:.35; cursor:default; pointer-events:none }
+.nav-sep{ height:1px; background:var(--border); margin:6px 2px; flex-shrink:0 }
+
+.nav-space{ flex:1 }
+
+.nav-threat{
+  margin:0 10px 12px; flex-shrink:0;
+  background:linear-gradient(135deg,rgba(224,40,74,.06),rgba(212,90,10,.04));
+  border:1px solid rgba(224,40,74,.15); border-radius:var(--r);
+  padding:12px 13px; cursor:pointer; transition:all .14s;
+}
+.nav-threat:hover{ border-color:rgba(224,40,74,.32) }
+.nav-threat-hd{ display:flex; align-items:center; gap:7px; margin-bottom:9px }
+.nav-threat-dot{
+  width:7px; height:7px; border-radius:50%; background:var(--crit);
+  animation:pulse 2s infinite; flex-shrink:0;
+}
+.nav-threat-title{ font-size:11px; font-weight:700; color:var(--crit) }
+.nav-threat-row{ display:flex; justify-content:space-between; align-items:center; margin-bottom:5px }
+.nav-threat-row:last-child{ margin-bottom:0 }
+.nav-threat-key{ font-size:10px; color:var(--sub); font-weight:500 }
+.nav-threat-val{ font-size:11px; font-weight:700; font-family:var(--mono) }
+
+.topbar{
+  height:52px; background:var(--white); border-bottom:1px solid var(--border);
+  display:flex; align-items:center; padding:0 24px; gap:12px; flex-shrink:0;
+}
+.tb-crumb{ font-size:15px; font-weight:800; letter-spacing:-.4px; color:var(--text) }
+.tb-crumb b{ color:var(--accent) }
+.tb-sep{ width:1px; height:16px; background:var(--border2) }
+.tb-meta{ font-size:11px; color:var(--dim); font-family:var(--mono) }
+.tb-right{ margin-left:auto; display:flex; gap:8px; align-items:center }
+.tb-user{ display:flex; align-items:center; gap:8px; padding-left:12px; border-left:1px solid var(--border2) }
+.tb-user__name{ font-size:12px; font-weight:700; color:var(--sub) }
+
+.dtabs{
+  background:var(--white); border-bottom:1px solid var(--border);
+  display:flex; padding:0 24px; flex-shrink:0;
+}
+.dtab{
+  padding:10px 14px; font-size:12px; font-weight:700; cursor:pointer;
+  border:none; background:none; font-family:var(--sans); color:var(--dim);
+  border-bottom:2px solid transparent; margin-bottom:-1px;
+  transition:all .13s; display:flex; align-items:center; gap:6px;
+}
+.dtab:hover{ color:var(--text) }
+.dtab.on{ color:var(--accent); border-bottom-color:var(--accent) }
+.dtab-badge{
+  font-size:9px; font-family:var(--mono); font-weight:600;
+  padding:2px 5px; border-radius:6px;
+  background:var(--bg); color:var(--dim);
+}
+.dtab.on .dtab-badge{ background:rgba(26,95,255,.1); color:var(--accent) }
+
+.content{ flex:1; overflow-y:auto }
+.content::-webkit-scrollbar{ width:4px }
+.content::-webkit-scrollbar-thumb{ background:var(--border2); border-radius:2px }
+
+.pg{ padding:22px 24px 48px }
+.page{ display:none }
+.page.active{ display:block; animation:fadeIn .2s ease both }
+.page.active.page--flex{ display:flex; flex-direction:column; overflow:hidden; height:100% }
+
+.pg-head{ display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:20px }
+.pg-title{ font-size:20px; font-weight:900; letter-spacing:-.5px }
+.pg-sub  { font-size:12px; color:var(--sub); margin-top:3px }
+
+.back-btn{
+  display:inline-flex; align-items:center; gap:6px;
+  font-size:12px; font-weight:600; color:var(--sub);
+  cursor:pointer; margin-bottom:16px; border:none; background:none; padding:0;
+  font-family:var(--sans); white-space:nowrap;
+}
+.back-btn:hover{ color:var(--accent) }
+
+.detail-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:16px }
+.detail-name{ font-size:20px; font-weight:900; letter-spacing:-.5px }
+.detail-meta{ font-size:11px; color:var(--dim); font-family:var(--mono); margin-top:3px }
+
+.branch-switcher{
+  min-width:190px; max-width:300px; height:31px; padding:0 5px 0 9px;
+  display:inline-flex; align-items:center; gap:7px;
+  background:var(--bg); border:1px solid var(--border2); border-radius:8px;
+  color:var(--sub); font-size:11px; font-weight:600; letter-spacing:0;
+  transition:border-color .13s, background .13s;
+}
+.branch-switcher:focus-within{ border-color:var(--accent); background:var(--white) }
+.branch-switcher__icon{
+  width:14px; height:14px; flex-shrink:0; fill:var(--white); stroke:var(--sub);
+  stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round;
+}
+.branch-switcher__label{ color:var(--sub); white-space:nowrap }
+.branch-switcher select{
+  min-width:0; flex:1; border:0; outline:0; background:transparent;
+  color:var(--text); font-family:var(--mono); font-size:11px; font-weight:600;
+  cursor:pointer;
+}
+.branch-switcher select:disabled{ cursor:wait; color:var(--sub) }
+
+.dtab-section{ display:none }
+.dtab-section.on{ display:block; animation:fadeIn .18s ease both }

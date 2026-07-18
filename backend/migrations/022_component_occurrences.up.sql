@@ -1,0 +1,2 @@
+ALTER TABLE components ADD COLUMN IF NOT EXISTS occurrences   TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE components ADD COLUMN IF NOT EXISTS introduced_by TEXT   NOT NULL DEFAULT '';

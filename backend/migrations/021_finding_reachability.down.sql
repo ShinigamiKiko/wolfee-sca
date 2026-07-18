@@ -1,0 +1,3 @@
+ALTER TABLE findings DROP COLUMN IF EXISTS vuln_reachable;
+ALTER TABLE findings DROP COLUMN IF EXISTS call_site;
+ALTER TABLE findings DROP COLUMN IF EXISTS call_line;

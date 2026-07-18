@@ -1,0 +1,63 @@
+.login-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  padding: 24px;
+}
+
+.login-card {
+  width: 380px;
+  max-width: 100%;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  box-shadow: var(--panel-shadow);
+  padding: 28px 30px 26px;
+  animation: popIn .18s ease both;
+
+  .modal-input { width: 100%; margin-bottom: 14px }
+  .modal-label { display: block; margin-bottom: 5px }
+}
+
+.login-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 22px;
+}
+
+.login-logo { display: block; width: 160px; height: auto }
+
+.login-title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.3px;
+  margin-bottom: 16px;
+}
+
+.login-note {
+  font-size: 12px;
+  color: var(--sub);
+  line-height: 1.5;
+  margin: -8px 0 14px;
+}
+
+.login-err {
+  font-size: 12px;
+  color: var(--crit);
+  background: var(--crit-bg);
+  border: 1px solid var(--crit-bd);
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+}
+
+.login-submit { width: 100%; justify-content: center }
+
+.login-acts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  .btn { flex: 1; justify-content: center }
+}

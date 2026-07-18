@@ -1,0 +1,26 @@
+.modal-overlay{
+  position:fixed; inset:0; background:rgba(13,31,53,.35); backdrop-filter:blur(4px);
+  display:flex; align-items:center; justify-content:center; z-index:999;
+  animation:fadeIn .15s ease;
+}
+.modal{
+  background:var(--white); border:1px solid var(--border2); border-radius:var(--r2);
+  padding:28px; width:380px; box-shadow:0 20px 60px rgba(13,31,53,.16);
+  animation:popIn .2s ease;
+}
+.modal-title{ font-size:17px; font-weight:800; letter-spacing:-.4px; margin-bottom:5px }
+.modal-sub  { font-size:12px; color:var(--sub); margin-bottom:18px; line-height:1.5 }
+.modal-label{ font-size:11px; font-weight:700; color:var(--sub); text-transform:uppercase; letter-spacing:.07em; margin-bottom:6px }
+.modal-input{
+  width:100%; height:36px; padding:0 12px; border-radius:8px;
+  border:1.5px solid var(--border2); font-family:var(--sans); font-size:13px;
+  font-weight:600; color:var(--text); background:var(--bg); outline:none;
+  transition:border-color .13s;
+}
+.modal-input:focus{ border-color:var(--accent); background:var(--white) }
+.modal-input::placeholder{ color:var(--dim) }
+.modal-acts{ display:flex; gap:8px; margin-top:18px; justify-content:flex-end }
+.btn-cancel{ height:32px; padding:0 14px; border-radius:8px; border:1px solid var(--border2); background:var(--white); font-family:var(--sans); font-size:12px; font-weight:600; color:var(--sub); cursor:pointer; transition:all .12s }
+.btn-cancel:hover{ border-color:var(--accent); color:var(--accent) }
+.btn-create{ height:32px; padding:0 16px; border-radius:8px; border:none; background:var(--accent); color:#fff; font-family:var(--sans); font-size:12px; font-weight:700; cursor:pointer; transition:all .12s; box-shadow:0 1px 6px rgba(26,95,255,.3) }
+.btn-create:hover{ background:var(--acc2) }

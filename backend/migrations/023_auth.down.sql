@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS project_access;
+DROP TABLE IF EXISTS api_keys;
+DROP TABLE IF EXISTS team_permissions;
+DROP TABLE IF EXISTS user_permissions;
+DROP TABLE IF EXISTS permissions;
+DROP TABLE IF EXISTS team_members;
+DROP TABLE IF EXISTS teams;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS system_secrets;

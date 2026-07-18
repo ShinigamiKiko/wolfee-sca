@@ -1,0 +1,202 @@
+.admin {
+  max-width: 1100px;
+
+  .modal-input { width: auto }
+}
+
+.admin-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -.4px;
+}
+
+.admin-sub {
+  font-size: 12px;
+  color: var(--sub);
+  margin: 4px 0 18px;
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  margin-bottom: 16px;
+  width: fit-content;
+}
+
+.admin-tab {
+  padding: 7px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--sans);
+  border: none;
+  background: none;
+  color: var(--sub);
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background .12s, color .12s, box-shadow .12s;
+
+  &:hover { color: var(--text) }
+  &.on {
+    background: var(--white);
+    color: var(--accent);
+    box-shadow: 0 1px 3px rgba(13,31,53,.08);
+  }
+}
+
+.admin-loading, .admin-empty {
+  padding: 32px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.admin-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+
+  &__input  { flex: 0 1 280px; margin: 0 }
+  &__select { flex: 0 1 220px; margin: 0 }
+}
+
+.admin-table { overflow: visible }
+
+.admin-row {
+  display: grid;
+  grid-template-columns: minmax(200px,1.4fr) 110px minmax(140px,1fr) 170px 40px;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .1s;
+
+  &:hover { background: var(--hover) }
+
+  &--head {
+    cursor: default;
+    background: var(--bg);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    padding: 9px 18px;
+    &:hover { background: var(--bg) }
+  }
+
+  &--teams { grid-template-columns: minmax(200px,1.4fr) 90px 90px minmax(140px,1fr) 40px }
+  &--keys  { grid-template-columns: 150px minmax(120px,1fr) minmax(140px,1fr) 170px 90px; cursor: default }
+}
+
+.admin-dim  { color: var(--sub) }
+.admin-mono { font-family: var(--mono); font-size: 11px }
+.admin-chev { font-size: 10px; color: var(--dim); text-align: right }
+
+.admin-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-left: 6px;
+
+  &--ok   { background: var(--safe-bg); color: var(--safe) }
+  &--off  { background: var(--dim-bg);  color: var(--dim) }
+  &--warn { background: var(--med-bg);  color: var(--med) }
+}
+
+.admin-editor {
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--bg) 72%, var(--white));
+  border-bottom: 1px solid var(--border);
+
+  &--create {
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    margin-bottom: 12px;
+    background: var(--white);
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+
+    .modal-input { width: 100%; margin-bottom: 10px }
+    .modal-label { display: block; margin-bottom: 4px }
+  }
+
+  &__acts {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+  }
+}
+
+.admin-perms {
+  .modal-label { margin-bottom: 6px }
+}
+
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 4px 0;
+  cursor: pointer;
+  color: var(--text);
+
+  input { accent-color: var(--accent); cursor: pointer }
+
+  &--single { margin: 10px 0 }
+}
+
+.admin-member {
+  font-size: 12px;
+  padding: 3px 0;
+  color: var(--text);
+}
+
+.admin-keyreveal {
+  border: 1px solid var(--safe-bd);
+  background: var(--safe-bg);
+  border-radius: var(--r);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+
+  &__title { font-size: 12px; margin-bottom: 10px }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  &__key {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    user-select: all;
+    overflow-x: auto;
+    white-space: nowrap;
+    flex: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-editor__grid { grid-template-columns: 1fr }
+  .admin-row, .admin-row--teams, .admin-row--keys { grid-template-columns: 1fr auto; row-gap: 4px }
+  .admin-row--head { display: none }
+}

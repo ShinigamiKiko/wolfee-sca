@@ -1,0 +1,2 @@
+ALTER TABLE findings
+    ADD COLUMN IF NOT EXISTS vuln_from_grype BOOLEAN NOT NULL DEFAULT false;

@@ -1,0 +1,1 @@
+ALTER TABLE components ADD COLUMN IF NOT EXISTS package_usage TEXT NOT NULL DEFAULT '';

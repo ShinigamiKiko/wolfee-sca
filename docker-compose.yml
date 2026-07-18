@@ -1,0 +1,96 @@
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       wolfee
+      POSTGRES_USER:     wolfee
+      POSTGRES_PASSWORD: wolfee
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wolfee -d wolfee"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        GRYPE_VERSION: ${WOLFEE_GRYPE_VERSION:-v0.111.0}
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT:                 "4000"
+      DATABASE_URL:         "postgres://wolfee:wolfee@postgres:5432/wolfee?sslmode=disable"
+      DB_MAX_OPEN_CONNS:    "25"
+      DB_MAX_IDLE_CONNS:    "5"
+      WORKER_ENABLED:       "true"
+      WORKER_POLL_INTERVAL: "2s"
+      WORKER_CONCURRENCY:   ${WORKER_CONCURRENCY:-3}
+      MAX_PENDING_SCANS_PER_PROJECT: "20"
+      WOLFEE_DEPS_EXTERNAL: "false"
+      WOLFEE_ONLINE_OSV_DEPS: "false"
+      WOLFEE_GRYPE_HELPER:  ${WOLFEE_GRYPE_HELPER:-false}
+      WOLFEE_SCAN_TIMING:   ${WOLFEE_SCAN_TIMING:-false}
+      WOLFEE_JWT_SECRET:    ${WOLFEE_JWT_SECRET:-}
+      WOLFEE_JWT_TTL:       ${WOLFEE_JWT_TTL:-8h}
+      WOLFEE_ADMIN_PASSWORD: ${WOLFEE_ADMIN_PASSWORD:-}
+      WOLFEE_LDAP_ENABLED:       ${WOLFEE_LDAP_ENABLED:-false}
+      WOLFEE_LDAP_URL:           ${WOLFEE_LDAP_URL:-}
+      WOLFEE_LDAP_STARTTLS:      ${WOLFEE_LDAP_STARTTLS:-false}
+      WOLFEE_LDAP_INSECURE_SKIP_VERIFY: ${WOLFEE_LDAP_INSECURE_SKIP_VERIFY:-false}
+      WOLFEE_LDAP_BIND_DN:       ${WOLFEE_LDAP_BIND_DN:-}
+      WOLFEE_LDAP_BIND_PASSWORD: ${WOLFEE_LDAP_BIND_PASSWORD:-}
+      WOLFEE_LDAP_BASE_DN:       ${WOLFEE_LDAP_BASE_DN:-}
+      WOLFEE_LDAP_USER_FILTER:   ${WOLFEE_LDAP_USER_FILTER:-(sAMAccountName=%s)}
+      WOLFEE_LDAP_ATTR_MAIL:     ${WOLFEE_LDAP_ATTR_MAIL:-mail}
+      WOLFEE_LDAP_ATTR_FULLNAME: ${WOLFEE_LDAP_ATTR_FULLNAME:-cn}
+      API_KEY:              ${API_KEY:-}
+      WOLFEE_WEBHOOK_URL:             ${WOLFEE_WEBHOOK_URL:-}
+      WOLFEE_WEBHOOK_KIND:            ${WOLFEE_WEBHOOK_KIND:-mattermost}
+      WOLFEE_WEBHOOK_ONLY_ACTIONABLE: ${WOLFEE_WEBHOOK_ONLY_ACTIONABLE:-false}
+      WOLFEE_WEBHOOK_BASE_URL:        ${WOLFEE_WEBHOOK_BASE_URL:-}
+      WOLFEE_BOM_RETENTION_COUNT:     ${WOLFEE_BOM_RETENTION_COUNT:-20}
+      WOLFEE_RATELIMIT_ENABLED:       ${WOLFEE_RATELIMIT_ENABLED:-true}
+      WOLFEE_LOGIN_RATE_PER_MIN:      ${WOLFEE_LOGIN_RATE_PER_MIN:-20}
+      WOLFEE_BOM_RATE_PER_MIN:        ${WOLFEE_BOM_RATE_PER_MIN:-120}
+      WOLFEE_TRUST_PROXY:             ${WOLFEE_TRUST_PROXY:-true}
+      GITHUB_TOKEN:         ${GITHUB_TOKEN:-}
+      NVD_API_KEY:          ${NVD_API_KEY:-}
+      SONATYPE_USER:        ${SONATYPE_USER:-}
+      SONATYPE_TOKEN:       ${SONATYPE_TOKEN:-}
+      VULNDB_CLIENT_ID:     ${VULNDB_CLIENT_ID:-}
+      VULNDB_CLIENT_SECRET: ${VULNDB_CLIENT_SECRET:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 180s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL:   ""
+    restart: unless-stopped
+    ports:
+      - "8085:80"
+    environment:
+      WOLFEE_API_BASE:   ${WOLFEE_API_BASE:-}
+    depends_on:
+      backend:
+        condition: service_started
+
+volumes:
+  postgres_data:
