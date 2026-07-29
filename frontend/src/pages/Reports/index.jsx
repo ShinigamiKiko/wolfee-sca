@@ -81,8 +81,8 @@ export default function Reports({ store, onOpen }) {
       </div>
 
       {scanned.length === 0 ? (
-        <div className="empty-state">
-          No data to report yet<br />
+        <div className="empty-state reports-empty">
+          <strong>No data to report yet</strong>
           <span>Upload an SBOM to a project and it will appear here.</span>
         </div>
       ) : (

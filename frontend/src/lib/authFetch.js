@@ -1,18 +1,20 @@
 
 const TOKEN_KEY = 'wolfee.token'
+const SESSION_TOKEN_KEY = 'wolfee.session-token'
 
 export function getToken() {
-  try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' }
+  try { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY) || '' } catch { return '' }
 }
 
-export function setToken(t) {
+export function setToken(t, remember = true) {
   try {
-    if (t) localStorage.setItem(TOKEN_KEY, t)
-    else localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(SESSION_TOKEN_KEY)
+    if (t) (remember ? localStorage : sessionStorage).setItem(remember ? TOKEN_KEY : SESSION_TOKEN_KEY, t)
   } catch {  }
 }
 
-export function clearToken() { setToken('') }
+export function clearToken() { setToken('', false) }
 
 const original = window.fetch.bind(window)
 

@@ -5,42 +5,84 @@
   justify-content: center;
   background: var(--bg);
   padding: 24px;
+  position:relative;
+  overflow:hidden;
+}
+
+.login-layout{
+  width:min(1080px,100%);
+  display:grid;
+  grid-template-columns:minmax(320px,.86fr) minmax(420px,1fr);
+  align-items:center;
+  gap:clamp(44px,8vw,112px);
+  position:relative;
+  z-index:1;
+}
+
+.login-brand-panel{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-height:420px;
+  animation:loginBrandIn .7s var(--ease-out) both;
 }
 
 .login-card {
-  width: 380px;
+  width: 100%;
   max-width: 100%;
   background: var(--white);
-  border: 1px solid var(--border);
-  border-radius: var(--r2);
-  box-shadow: var(--panel-shadow);
-  padding: 28px 30px 26px;
-  animation: popIn .18s ease both;
+  border: 1px solid rgba(255,255,255,.86);
+  border-radius: 22px;
+  box-shadow:0 22px 46px rgba(13,31,53,.14), 0 3px 10px rgba(26,95,255,.06);
+  padding: 42px 46px 38px;
+  animation: loginCardIn .55s var(--ease-out) both;
+  position:relative;
+  z-index:1;
 
   .modal-input { width: 100%; margin-bottom: 14px }
   .modal-label { display: block; margin-bottom: 5px }
 }
 
+.login-card__eyebrow{
+  color:var(--accent);
+  font-family:var(--mono);
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.14em;
+  margin-bottom:16px;
+}
+
 .login-brand {
   display: flex;
   justify-content: center;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
-.login-logo { display: block; width: 160px; height: auto }
+.login-logo { display: block; width: 620px; max-width:none; height: auto; filter:drop-shadow(0 12px 22px rgba(26,95,255,.14)) }
+
+.login-brand-line{
+  width:82px;
+  height:1px;
+  background:rgba(26,95,255,.28);
+  margin-bottom:12px;
+}
+.login-brand-caption{ color:var(--sub); font-size:11px; letter-spacing:.04em; text-align:center }
 
 .login-title {
-  font-size: 17px;
+  font-size: 30px;
   font-weight: 800;
-  letter-spacing: -.3px;
-  margin-bottom: 16px;
+  letter-spacing: -.8px;
+  line-height:1.1;
+  margin-bottom: 8px;
+  text-wrap:balance;
 }
 
 .login-note {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--sub);
   line-height: 1.5;
-  margin: -8px 0 14px;
+  margin: 0 0 24px;
 }
 
 .login-err {
@@ -53,7 +95,137 @@
   margin-bottom: 12px;
 }
 
-.login-submit { width: 100%; justify-content: center }
+.login-submit{
+  width:100%;
+  justify-content:center;
+  height:52px;
+  border-radius:10px;
+  font-size:16px;
+  background:linear-gradient(105deg, #1265f4 0%, #1f8fff 42%, #35c9ed 100%);
+  background-size:180% 100%;
+  box-shadow:0 10px 22px rgba(26,95,255,.25), 0 2px 6px rgba(25,174,235,.18);
+  animation:loginButtonFlow 6s ease-in-out infinite alternate;
+  position:relative;
+  overflow:hidden;
+}
+.login-submit::before{
+  content:'';
+  position:absolute;
+  top:0;
+  bottom:0;
+  left:-35%;
+  width:24%;
+  background:rgba(255,255,255,.22);
+  transform:skewX(-18deg);
+  filter:blur(8px);
+  animation:loginButtonSheen 4.8s ease-in-out infinite;
+  pointer-events:none;
+}
+.login-submit:hover{
+  background-position:100% 50%;
+  box-shadow:0 13px 26px rgba(26,95,255,.3), 0 3px 9px rgba(25,174,235,.22);
+}
+.login-submit:active{ box-shadow:0 5px 12px rgba(26,95,255,.2) }
+.login-submit:disabled{ animation:none; background:var(--accent); }
+
+.login-card .modal-input{
+  background:#f9fbfe;
+  border:1px solid var(--border2);
+  border-radius:10px;
+  min-height:44px;
+  padding:0 13px;
+  color:var(--text);
+  transition:background .14s var(--ease-out), border-color .14s var(--ease-out), box-shadow .14s var(--ease-out);
+}
+
+.login-card .modal-label{
+  display:block;
+  margin:0 0 8px;
+  color:var(--accent);
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+.login-field{
+  position:relative;
+  margin-bottom:22px;
+}
+.login-field svg{
+  position:absolute;
+  z-index:1;
+  left:14px;
+  top:50%;
+  width:22px;
+  height:22px;
+  transform:translateY(-50%);
+  fill:none;
+  stroke:var(--sub);
+  stroke-width:1.7;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  pointer-events:none;
+}
+.login-field .modal-input{
+  margin-bottom:0;
+  padding-left:48px;
+}
+.login-remember{
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  margin:-2px 0 26px;
+  color:var(--text);
+  font-size:13px;
+  cursor:pointer;
+  user-select:none;
+}
+.login-remember input{
+  position:absolute;
+  opacity:0;
+  pointer-events:none;
+}
+.login-check{
+  width:23px;
+  height:23px;
+  border:1px solid var(--border2);
+  border-radius:4px;
+  background:var(--white);
+  box-shadow:inset 0 1px 2px rgba(13,31,53,.04);
+  transition:background .14s var(--ease-out), border-color .14s var(--ease-out), box-shadow .14s var(--ease-out);
+}
+.login-remember input:focus-visible + .login-check{ outline:2px solid var(--accent); outline-offset:2px }
+.login-remember input:checked + .login-check{
+  background:var(--accent);
+  border-color:var(--accent);
+  box-shadow:inset 0 0 0 5px var(--white);
+}
+
+@keyframes loginCardIn{ from{opacity:0; transform:translateY(12px) scale(.985)} to{opacity:1; transform:none} }
+@keyframes loginBrandIn{ from{opacity:0; transform:translateX(-12px)} to{opacity:1; transform:none} }
+@keyframes loginButtonFlow{ from{background-position:0% 50%} to{background-position:100% 50%} }
+@keyframes loginButtonSheen{ 0%,35%{ transform:translateX(-160%) skewX(-18deg); opacity:0 } 55%{ opacity:.8 } 78%,100%{ transform:translateX(560%) skewX(-18deg); opacity:0 } }
+
+@media (max-width:800px){
+  .login-layout{ grid-template-columns:1fr; gap:24px; max-width:500px }
+  .login-brand-panel{ min-height:0; transform:none }
+  .login-logo{ width:420px }
+  .login-brand{ margin-bottom:10px }
+  .login-brand-caption,.login-brand-line{ display:none }
+  .login-card{ padding:32px 28px 28px }
+}
+
+@media (max-width:480px){
+  .login-screen{ padding:16px }
+  .login-card{ border-radius:16px; padding:28px 20px 22px }
+  .login-title{ font-size:25px }
+}
+.login-card .modal-input:focus{
+  background:var(--white);
+  border-color:var(--accent);
+  box-shadow:var(--focus-ring);
+  outline:none;
+}
 
 .login-acts {
   display: flex;

@@ -25,7 +25,7 @@ export default function ReachInline({ vuln }) {
 
   if (isUnreachable) {
     return (
-      <div style={{ background: 'var(--white)', border: '1px solid rgba(26,138,90,.3)', borderRadius: 12, padding: '40px 20px', textAlign: 'center', background: 'rgba(26,138,90,.04)' }}>
+      <div style={{ background: 'rgba(26,138,90,.04)', border: '1px solid rgba(26,138,90,.3)', borderRadius: 12, padding: '40px 20px', textAlign: 'center' }}>
         <div style={{ fontSize: 48, color: 'var(--safe)', marginBottom: 10, lineHeight: 1 }}>✓</div>
         <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--safe)', marginBottom: 6 }}>Unreachable</div>
         <div style={{ fontSize: 12, color: 'var(--sub)', lineHeight: 1.6 }}>

@@ -1,5 +1,6 @@
 .reports {
-  max-width: 1200px;
+  width:100%;
+  max-width:none;
 }
 
 .reports-hero {
@@ -21,6 +22,17 @@
   color: var(--sub);
   margin-top: 4px;
 }
+
+.reports-empty{
+  min-height:calc(100vh - 190px);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:24px;
+}
+.reports-empty strong{ font-size:13px; font-weight:600; color:var(--sub) }
 
 .reports-metrics {
   grid-template-columns: repeat(4, 1fr);
@@ -56,8 +68,8 @@
 
   &--link {
     cursor: pointer;
-    transition: background .1s;
-    &:hover { background: var(--hover) }
+    transition: background .14s var(--ease-out);
+    &:hover { background: var(--surface-hover) }
   }
 }
 

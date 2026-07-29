@@ -12,6 +12,7 @@ import RulesPage     from './pages/Rules'
 import Reports       from './pages/Reports'
 import Login         from './pages/Login'
 import AdminPage     from './pages/Admin'
+import AmbientBackground from './components/AmbientBackground'
 
 function buildPath(page, cid) {
   if (page === 'dashboard') return '/overview'
@@ -115,6 +116,7 @@ function AppShell({ auth }) {
 
   return (
     <div className="app">
+      <AmbientBackground variant="app" />
       <Nav page={page} onNav={onNav} store={store} auth={auth}/>
       <div className="shell">
         <TopBar crumb={crumb} onNew={() => setModal(true)} page={page} project={project} auth={auth}/>

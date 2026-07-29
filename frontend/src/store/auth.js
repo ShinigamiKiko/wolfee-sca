@@ -31,9 +31,9 @@ export function useAuth() {
     return () => window.removeEventListener('wolfee:unauthorized', onUnauthorized)
   }, [])
 
-  const login = useCallback(async (username, password) => {
+  const login = useCallback(async (username, password, remember = true) => {
     const res = await apiLogin(username, password)
-    setToken(res.token)
+    setToken(res.token, remember)
     setUser(res.user)
     setForcePasswordChange(!!res.forcePasswordChange)
     return res

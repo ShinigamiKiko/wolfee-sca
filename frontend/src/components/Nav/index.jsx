@@ -26,7 +26,7 @@ export default function Nav({ page, onNav, store, auth }) {
   return (
     <nav className="nav">
       <div className="nav-brand">
-        <img className="nav-logo" src="/logo.png?v=2" alt="Wolfee SCA" />
+        <img className="nav-logo" src="/wolfee-logo.png" alt="Wolfee SCA" />
       </div>
 
       <div className="nav-items">
@@ -37,7 +37,7 @@ export default function Nav({ page, onNav, store, auth }) {
             onClick={() => item.page && onNav(item.page)}
           >
             {ICONS[item.label]}
-            {item.label}
+            <span className="nav-label">{item.label}</span>
             {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
           </button>
         ))}
@@ -50,7 +50,7 @@ export default function Nav({ page, onNav, store, auth }) {
             onClick={() => onNav('admin')}
           >
             {ICONS.Settings}
-            Settings
+            <span className="nav-label">Settings</span>
           </button>
         )}
       </div>

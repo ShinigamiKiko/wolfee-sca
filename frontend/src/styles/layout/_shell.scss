@@ -1,17 +1,18 @@
-.app  { display:flex; height:100vh; overflow:hidden }
-.shell{ flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden }
+.app  { display:flex; height:100vh; overflow:hidden; position:relative; isolation:isolate }
+.shell{ flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; position:relative; z-index:1 }
 
 .nav{
   width:228px; flex-shrink:0; background:var(--white);
   border-right:1px solid var(--border); display:flex; flex-direction:column;
-  overflow:hidden; transition:width .22s cubic-bezier(.4,0,.2,1);
+  overflow:hidden; transition:width .22s var(--ease-out); position:relative; z-index:1;
 }
 
 .nav-brand{
-  padding:8px 10px; border-bottom:1px solid var(--border);
+  height:150px; min-height:150px; flex:0 0 150px; padding:0 10px; border-bottom:1px solid var(--border);
   display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  overflow:hidden;
 }
-.nav-logo{ display:block; width:100%; max-width:104px; height:auto }
+.nav-logo{ display:block; width:330px; max-width:none; height:auto; flex:none; transform:translateY(14px) }
 
 .nav-items{ flex:1; padding:8px 8px; overflow-y:auto; display:flex; flex-direction:column; gap:2px }
 .nav-items::-webkit-scrollbar{ width:0 }
@@ -20,12 +21,14 @@
   display:flex; align-items:center; gap:9px; width:100%; padding:8px 10px;
   border-radius:8px; cursor:pointer; border:none; background:none;
   font-family:var(--sans); font-size:12px; font-weight:600; color:var(--sub);
-  transition:all .13s; text-align:left; position:relative;
+  transition:background .14s var(--ease-out),color .14s var(--ease-out),transform .14s var(--ease-out); text-align:left; position:relative;
 }
-.nav-ico:hover{ background:var(--bg); color:var(--text) }
+.nav-ico:hover{ background:var(--bg); color:var(--text); transform:translateX(2px) }
 .nav-ico:hover svg{ stroke:var(--text) }
 .nav-ico.on{ background:rgba(26,95,255,.09); color:var(--accent) }
 .nav-ico.on svg{ stroke:var(--accent) }
+.nav-ico.on::after{ content:''; width:4px; height:4px; border-radius:50%; background:var(--accent); margin-left:auto; box-shadow:0 0 0 3px rgba(26,95,255,.10) }
+.nav-ico.on .nav-badge{ margin-left:0 }
 .nav-ico svg{ stroke:var(--dim); flex-shrink:0; transition:stroke .13s }
 .nav-ico .nav-badge{
   margin-left:auto; font-size:9px; font-family:var(--mono); font-weight:600;
@@ -58,8 +61,9 @@
 .nav-threat-val{ font-size:11px; font-weight:700; font-family:var(--mono) }
 
 .topbar{
-  height:52px; background:var(--white); border-bottom:1px solid var(--border);
+  min-height:52px; background:rgba(255,255,255,.94); border-bottom:1px solid var(--border);
   display:flex; align-items:center; padding:0 24px; gap:12px; flex-shrink:0;
+  position:relative; z-index:2;
 }
 .tb-crumb{ font-size:15px; font-weight:800; letter-spacing:-.4px; color:var(--text) }
 .tb-crumb b{ color:var(--accent) }
@@ -135,3 +139,25 @@
 
 .dtab-section{ display:none }
 .dtab-section.on{ display:block; animation:fadeIn .18s ease both }
+
+@media (max-width:900px){
+  .nav{ width:72px }
+  .nav-brand{ height:88px; min-height:88px; flex-basis:88px; padding:0 8px }
+  .nav-logo{ width:220px; transform:translateY(10px) }
+  .nav-ico{ justify-content:center; padding:10px 8px }
+  .nav-label{ display:none }
+  .nav-ico .nav-badge{ position:absolute; top:4px; right:4px; font-size:8px; padding:1px 4px }
+  .nav-ico.on::after{ display:none }
+  .nav-threat{ display:none }
+  .topbar{ padding:0 18px }
+}
+
+@media (max-width:620px){
+  .nav{ width:58px }
+  .nav-brand{ height:72px; min-height:72px; flex-basis:72px }
+  .topbar{ padding:0 12px; gap:8px }
+  .tb-meta,.tb-user__name,.tb-user{ display:none }
+  .tb-right{ gap:5px }
+  .pg{ padding:18px 12px 32px }
+  .pg-head{ margin-bottom:16px }
+}

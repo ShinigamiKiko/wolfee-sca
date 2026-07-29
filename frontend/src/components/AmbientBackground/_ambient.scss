@@ -1,0 +1,107 @@
+.ambient-bg{
+  position:fixed;
+  inset:0;
+  z-index:0;
+  overflow:hidden;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 20% 22%, rgba(26,95,255,.10), transparent 30%),
+    radial-gradient(circle at 82% 78%, rgba(8,145,178,.08), transparent 28%),
+    linear-gradient(135deg, #f8fbff 0%, var(--bg) 52%, #edf4fb 100%);
+}
+
+.ambient-bg__glow,
+.ambient-bg__ring,
+.ambient-bg__beam,
+.ambient-bg__node{ position:absolute; pointer-events:none }
+
+.ambient-bg__circuit{
+  position:absolute;
+  inset:-8%;
+  width:116%;
+  height:116%;
+  object-fit:cover;
+  opacity:.42;
+  mix-blend-mode:screen;
+  animation:ambientCircuit 28s var(--ease-out) infinite alternate;
+}
+
+.ambient-bg__glow{
+  width:42vw;
+  height:42vw;
+  min-width:360px;
+  min-height:360px;
+  border-radius:50%;
+  filter:blur(2px);
+  opacity:.55;
+  background:radial-gradient(circle, rgba(111,196,255,.16), rgba(111,196,255,0) 68%);
+  animation:ambientDrift 18s var(--ease-out) infinite alternate;
+}
+.ambient-bg__glow--one{ top:-18vw; left:-12vw }
+.ambient-bg__glow--two{ right:-16vw; bottom:-22vw; animation-delay:-7s; animation-duration:23s; opacity:.42 }
+
+.ambient-bg__ring{
+  border:1px solid rgba(76,157,236,.17);
+  border-radius:50%;
+  transform:rotate(-18deg);
+  animation:ambientOrbit 28s linear infinite;
+}
+.ambient-bg__ring--one{ width:62vw; height:28vw; left:-16vw; top:5vh }
+.ambient-bg__ring--two{ width:48vw; height:22vw; left:-8vw; top:19vh; animation-duration:36s; animation-direction:reverse; opacity:.65 }
+.ambient-bg__ring--three{ width:38vw; height:18vw; right:-10vw; bottom:2vh; animation-duration:32s; opacity:.45 }
+
+.ambient-bg__beam{
+  width:1px;
+  height:58vh;
+  background:linear-gradient(to bottom, transparent, rgba(65,159,241,.3), transparent);
+  opacity:.55;
+  transform:rotate(27deg);
+  animation:ambientBeam 12s ease-in-out infinite alternate;
+}
+.ambient-bg__beam--one{ left:28%; top:-12vh }
+.ambient-bg__beam--two{ right:24%; bottom:-16vh; animation-delay:-5s; transform:rotate(-31deg) }
+
+.ambient-bg__node{
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:#72c9ff;
+  box-shadow:0 0 0 4px rgba(114,201,255,.10), 0 0 18px rgba(70,175,255,.55);
+  animation:ambientPulse 3.8s ease-in-out infinite;
+}
+.ambient-bg__node--one{ left:21%; top:25%; animation-delay:-1s }
+.ambient-bg__node--two{ left:34%; top:69%; animation-delay:-2.4s }
+.ambient-bg__node--three{ right:17%; top:19%; animation-delay:-3s }
+.ambient-bg__node--four{ right:29%; bottom:24%; animation-delay:-.5s }
+
+.ambient-bg--app{ opacity:.72 }
+.ambient-bg--app .ambient-bg__ring--one{ left:-23vw; opacity:.45 }
+.ambient-bg--app .ambient-bg__ring--two{ left:auto; right:-22vw; top:16vh; opacity:.32 }
+.ambient-bg--app .ambient-bg__glow{ opacity:.28 }
+.ambient-bg--app .ambient-bg__beam{ opacity:.25 }
+.ambient-bg--app .ambient-bg__circuit{ opacity:.3; animation-duration:42s }
+
+@keyframes ambientDrift{
+  from{ transform:translate3d(-2%, -1%, 0) scale(.96) }
+  to{ transform:translate3d(8%, 6%, 0) scale(1.08) }
+}
+@keyframes ambientOrbit{
+  from{ transform:rotate(-18deg) translate3d(-1%, 0, 0) }
+  to{ transform:rotate(-8deg) translate3d(2%, 3%, 0) }
+}
+@keyframes ambientBeam{
+  from{ opacity:.18; transform:rotate(27deg) translateY(-6%) }
+  to{ opacity:.62; transform:rotate(27deg) translateY(8%) }
+}
+@keyframes ambientPulse{
+  0%,100%{ opacity:.35; transform:scale(.8) }
+  50%{ opacity:1; transform:scale(1.25) }
+}
+@keyframes ambientCircuit{
+  from{ transform:translate3d(-1.5%, -1%, 0) scale(1) }
+  to{ transform:translate3d(1.5%, 1%, 0) scale(1.04) }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .ambient-bg *{ animation:none!important }
+}

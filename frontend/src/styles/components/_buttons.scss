@@ -2,15 +2,19 @@
   height:31px; padding:0 14px; border-radius:8px; font-family:var(--sans);
   font-size:12px; font-weight:700; cursor:pointer; border:none;
   display:inline-flex; align-items:center; gap:6px;
-  transition:all .12s; letter-spacing:-.1px;
+  transition:background .14s var(--ease-out), border-color .14s var(--ease-out), color .14s var(--ease-out), box-shadow .14s var(--ease-out), transform .14s var(--ease-out);
+  letter-spacing:-.1px; white-space:nowrap;
 }
+.btn:hover{ transform:translateY(-1px) }
+.btn:active{ transform:translateY(0) }
 .btn-accent{ background:var(--accent); color:#fff; box-shadow:0 1px 6px rgba(26,95,255,.28) }
-.btn-accent:hover{ background:var(--acc2) }
+.btn-accent:hover{ background:var(--acc2); box-shadow:0 3px 10px rgba(26,95,255,.24) }
 .btn-outline{ background:var(--white); color:var(--sub); border:1px solid var(--border2) }
-.btn-outline:hover{ border-color:var(--accent); color:var(--accent) }
+.btn-outline:hover{ border-color:var(--accent); color:var(--accent); background:var(--surface-hover) }
 .btn-white{ background:var(--white); color:var(--accent); border:1px solid var(--border2); font-weight:800 }
 .btn-ghost{ background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.25) }
 .btn-ghost:hover{ background:rgba(255,255,255,.22) }
 .btn-danger{ background:rgba(224,40,74,.08); color:var(--crit); border:1px solid rgba(224,40,74,.2) }
 .btn-danger:hover{ background:rgba(224,40,74,.14) }
+.btn:disabled{ opacity:.48; cursor:not-allowed; transform:none; box-shadow:none }
 .spin-ico{ display:inline-block; animation:spin 1s linear infinite }

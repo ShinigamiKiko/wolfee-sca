@@ -1,16 +1,24 @@
 import { useState } from 'react'
 import './_login.scss'
+import AmbientBackground from '../../components/AmbientBackground'
 
 export default function Login({ auth, mode = 'login' }) {
   return (
     <div className="login-screen">
-      <div className="login-card">
-        <div className="login-brand">
-          <img className="login-logo" src="/logo.png?v=2" alt="Wolfee SCA" />
+      <AmbientBackground variant="login" />
+      <div className="login-layout">
+        <div className="login-brand-panel">
+          <div className="login-brand">
+            <img className="login-logo" src="/wolfee-logo.png" alt="Wolfee SCA" />
+          </div>
+          <div className="login-brand-line" />
+          <div className="login-brand-caption">Security. Confidence. Assurance.</div>
         </div>
-        {mode === 'change'
-          ? <ChangePasswordForm auth={auth} />
-          : <LoginForm auth={auth} />}
+        <div className="login-card">
+          {mode === 'change'
+            ? <ChangePasswordForm auth={auth} />
+            : <LoginForm auth={auth} />}
+        </div>
       </div>
     </div>
   )
@@ -19,6 +27,7 @@ export default function Login({ auth, mode = 'login' }) {
 function LoginForm({ auth }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -28,7 +37,7 @@ function LoginForm({ auth }) {
     setBusy(true)
     setErr('')
     try {
-      await auth.login(username.trim(), password)
+      await auth.login(username.trim(), password, remember)
     } catch (ex) {
       setErr(ex.message === 'invalid credentials' ? 'Invalid username or password' : ex.message)
     } finally {
@@ -39,22 +48,36 @@ function LoginForm({ auth }) {
   return (
     <form onSubmit={submit}>
       <div className="login-title">Sign in</div>
-      <label className="modal-label">Username</label>
-      <input
-        className="modal-input"
-        value={username}
-        onChange={e => setUsername(e.target.value)}
-        autoComplete="username"
-        autoFocus
-      />
-      <label className="modal-label">Password</label>
-      <input
-        className="modal-input"
-        type="password"
-        value={password}
-        onChange={e => setPassword(e.target.value)}
-        autoComplete="current-password"
-      />
+      <div className="login-note">Welcome back! Please sign in to continue</div>
+      <label className="modal-label" htmlFor="login-username">Username</label>
+      <div className="login-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.4 3.2-5.2 7.5-5.2s6.8 1.8 7.5 5.2"/></svg>
+        <input
+          id="login-username"
+          className="modal-input"
+          value={username}
+          onChange={e => setUsername(e.target.value)}
+          autoComplete="username"
+          autoFocus
+        />
+      </div>
+      <label className="modal-label" htmlFor="login-password">Password</label>
+      <div className="login-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10" width="13" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+        <input
+          id="login-password"
+          className="modal-input"
+          type="password"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          autoComplete="current-password"
+        />
+      </div>
+      <label className="login-remember">
+        <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+        <span className="login-check" aria-hidden="true" />
+        <span>Remember me</span>
+      </label>
       {err && <div className="login-err">{err}</div>}
       <button className="btn btn-accent login-submit" disabled={busy || !username.trim() || !password}>
         {busy ? 'Signing in…' : 'Sign in →'}
