@@ -25,7 +25,9 @@ export async function fetchProjectBranches(projectUuid, signal) {
   const res = await fetch(`/api/v1/project/${encodeURIComponent(projectUuid)}/branches`, { signal })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error(err.message || err.error || `HTTP ${res.status}`)
+    const error = new Error(err.message || err.error || `HTTP ${res.status}`)
+    error.status = res.status
+    throw error
   }
   return res.json()
 }
@@ -141,7 +143,9 @@ export async function fetchFindings(projectUuid, signal, branch) {
   )
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error(err.message || err.error || `HTTP ${res.status}`)
+    const error = new Error(err.message || err.error || `HTTP ${res.status}`)
+    error.status = res.status
+    throw error
   }
   const total = parseInt(res.headers.get('X-Total-Count') || '0', 10)
   const data  = await res.json()
@@ -153,7 +157,11 @@ export async function fetchFindings(projectUuid, signal, branch) {
 
 export async function fetchComponents(projectUuid, signal, branch) {
 	const res = await fetch(withBranch(`/api/v1/component/project/${encodeURIComponent(projectUuid)}`, branch), { signal })
-  if (!res.ok) return []
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`)
+    err.status = res.status
+    throw err
+  }
   return res.json()
 }
 

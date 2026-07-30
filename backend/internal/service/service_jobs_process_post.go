@@ -95,7 +95,7 @@ func (s *Service) buildPostScanArtifacts(
 		}
 
 		for _, vuln := range deduped {
-			fixVer, fixAvail := extractFixVersion(vuln.Fix)
+			fixVer, fixAvail := vuln.FixedVersion, vuln.FixedVersion != ""
 			comp.FixedVersion = firstNonEmpty(comp.FixedVersion, fixVer)
 			comp.FixAvailable = comp.FixAvailable || fixAvail
 			vuln.FixedVersion, vuln.FixAvailable = fixVer, fixAvail

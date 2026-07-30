@@ -19,6 +19,11 @@ type vulndbVuln struct {
 	References    []struct {
 		URL string `json:"url"`
 	} `json:"ext_references"`
+	VulnerableVersionRange string   `json:"vulnerable_version_range"`
+	VersionRange           string   `json:"version_range"`
+	VersionRanges          []string `json:"version_ranges"`
+	AffectedVersions       []string `json:"affected_versions"`
+	FixedVersion           string   `json:"fixed_version"`
 }
 type vulndbResp struct {
 	Results []vulndbVuln `json:"results"`
@@ -89,6 +94,24 @@ func vulndbLookup(ctx context.Context, d Dependency, token string) []Vuln {
 
 	vulns := make([]Vuln, 0, len(dr.Results))
 	for _, v := range dr.Results {
+		ranges := append([]string{}, v.VersionRanges...)
+		if strings.TrimSpace(v.VulnerableVersionRange) != "" {
+			ranges = append(ranges, v.VulnerableVersionRange)
+		}
+		if strings.TrimSpace(v.VersionRange) != "" {
+			ranges = append(ranges, v.VersionRange)
+		}
+		if strings.TrimSpace(v.FixedVersion) != "" {
+			ranges = append(ranges, "<"+v.FixedVersion)
+		}
+		// A VulnDB record without machine-readable affected-version evidence is
+		// not safe to attach to a concrete dependency version.
+		if len(ranges) == 0 && len(v.AffectedVersions) == 0 {
+			continue
+		}
+		if !anyVersionRangeMatches(d.Version, ranges) && !anyExactVersionMatches(d.Version, v.AffectedVersions) {
+			continue
+		}
 		var score float64
 		sev := "UNKNOWN"
 		if _, err := fmt.Sscanf(v.CVSSScore, "%f", &score); err == nil {
@@ -110,9 +133,28 @@ func vulndbLookup(ctx context.Context, d Dependency, token string) []Vuln {
 			ID: fmt.Sprintf("VULNDB-%d", v.VulndbID), Summary: v.Title,
 			Details: v.Description, Published: v.PublishedDate,
 			Severity: sev, Aliases: aliases, Refs: refs, CVE: cve,
+			VersionRanges: ranges, AffectedVersions: v.AffectedVersions,
 		})
 	}
 	return vulndbCache.Set(cacheKey, vulns)
+}
+
+func anyExactVersionMatches(version string, versions []string) bool {
+	for _, candidate := range versions {
+		if versionsEqual(version, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+func anyVersionRangeMatches(version string, ranges []string) bool {
+	for _, raw := range ranges {
+		if strings.TrimSpace(raw) != "" && versionSatisfiesRange(version, raw) {
+			return true
+		}
+	}
+	return false
 }
 
 func QueryVulnDB(ctx context.Context, deps []Dependency, knownVulnDeps map[string]bool) map[string][]Vuln {

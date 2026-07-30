@@ -158,23 +158,30 @@ func searchLocalOSV(eco, name, version string) []osvVuln {
 func osvAffectsVersion(v osvVuln, version string) bool {
 	for _, aff := range v.Affected {
 		for _, ver := range aff.Versions {
-			if ver == version {
+			if versionsEqual(version, ver) {
 				return true
 			}
 		}
 		for _, r := range aff.Ranges {
-			var introduced, fixed string
+			introduced := "0"
 			for _, e := range r.Events {
 				if e.Introduced != "" {
 					introduced = e.Introduced
 				}
 				if e.Fixed != "" {
-					fixed = e.Fixed
+					if versionInOSVInterval(version, introduced, e.Fixed) {
+						return true
+					}
+					introduced = ""
+				}
+				if e.LastAffected != "" && versionInOSVLastAffected(version, introduced, e.LastAffected) {
+					return true
+				}
+				if e.LastAffected != "" {
+					introduced = ""
 				}
 			}
-			lowerOK := introduced == "" || introduced == "0" || !versionLess(version, introduced)
-			upperOK := fixed == "" || versionLess(version, fixed)
-			if lowerOK && upperOK {
+			if introduced != "" && versionInOSVInterval(version, introduced, "") {
 				return true
 			}
 		}
@@ -183,17 +190,49 @@ func osvAffectsVersion(v osvVuln, version string) bool {
 }
 
 func versionLess(a, b string) bool {
-	pa := strings.Split(a, ".")
-	pb := strings.Split(b, ".")
-	for i := 0; i < len(pa) && i < len(pb); i++ {
-		var na, nb int
-		fmt.Sscanf(pa[i], "%d", &na)
-		fmt.Sscanf(pb[i], "%d", &nb)
-		if na != nb {
-			return na < nb
-		}
+	return compareVersionStrings(a, b) < 0
+}
+
+func compareVersionStrings(a, b string) int {
+	left, leftOK := parsePackageVersion(a)
+	right, rightOK := parsePackageVersion(b)
+	if !leftOK || !rightOK {
+		return 0
 	}
-	return len(pa) < len(pb)
+	return comparePackageVersions(left, right)
+}
+
+func versionsEqual(a, b string) bool {
+	left, leftOK := parsePackageVersion(a)
+	right, rightOK := parsePackageVersion(b)
+	return leftOK && rightOK && comparePackageVersions(left, right) == 0
+}
+
+func versionInOSVInterval(version, introduced, fixed string) bool {
+	if introduced == "" {
+		introduced = "0"
+	}
+	current, currentOK := parsePackageVersion(version)
+	lower, lowerOK := parsePackageVersion(introduced)
+	if !currentOK || !lowerOK || comparePackageVersions(current, lower) < 0 {
+		return false
+	}
+	if fixed == "" {
+		return true
+	}
+	upper, upperOK := parsePackageVersion(fixed)
+	return upperOK && comparePackageVersions(current, upper) < 0
+}
+
+func versionInOSVLastAffected(version, introduced, last string) bool {
+	if introduced == "" {
+		introduced = "0"
+	}
+	current, currentOK := parsePackageVersion(version)
+	lower, lowerOK := parsePackageVersion(introduced)
+	upper, upperOK := parsePackageVersion(last)
+	return currentOK && lowerOK && upperOK &&
+		comparePackageVersions(current, lower) >= 0 && comparePackageVersions(current, upper) <= 0
 }
 
 func onlineOSVEnabled() bool {
@@ -375,19 +414,45 @@ func toVuln(v osvVuln) Vuln {
 		pickCVSS("CVSS_V2")
 	}
 
+	var ranges, affected []string
+	for _, aff := range v.Affected {
+		affected = append(affected, aff.Versions...)
+		for _, r := range aff.Ranges {
+			introduced := "0"
+			for _, event := range r.Events {
+				if event.Introduced != "" {
+					introduced = event.Introduced
+				}
+				if event.Fixed != "" {
+					ranges = append(ranges, ">="+introduced+" <"+event.Fixed)
+					introduced = ""
+				}
+				if event.LastAffected != "" {
+					ranges = append(ranges, ">="+introduced+" <="+event.LastAffected)
+					introduced = ""
+				}
+			}
+			if introduced != "" {
+				ranges = append(ranges, ">="+introduced)
+			}
+		}
+	}
 	return Vuln{
-		ID:          v.ID,
-		Summary:     v.Summary,
-		Details:     v.Details,
-		Published:   v.Published,
-		Severity:    parseSev(v),
-		Fix:         getFixed(v),
-		Aliases:     v.Aliases,
-		Refs:        r,
-		CVE:         firstCVE(v.ID, v.Aliases),
-		CVSSScore:   cvssScore,
-		CVSSVector:  cvssVector,
-		CVSSVersion: cvssVersion,
+		ID:               v.ID,
+		Summary:          v.Summary,
+		Details:          v.Details,
+		Published:        v.Published,
+		Severity:         parseSev(v),
+		Fix:              getFixed(v),
+		FixedVersion:     getFixed(v),
+		Aliases:          v.Aliases,
+		Refs:             r,
+		CVE:              firstCVE(v.ID, v.Aliases),
+		CVSSScore:        cvssScore,
+		CVSSVector:       cvssVector,
+		CVSSVersion:      cvssVersion,
+		VersionRanges:    ranges,
+		AffectedVersions: affected,
 	}
 }
 

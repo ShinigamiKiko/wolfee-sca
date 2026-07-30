@@ -147,11 +147,10 @@ function AppShell({ auth }) {
       <Modal
         open={modal}
         onClose={() => setModal(false)}
-        onCreate={name => {
-          const p = store.addProject(name)
-          if (p) openProject(p.id)
-          return p
-        }}
+         onCreate={name => {
+           const p = store.addProject(name, created => openProject(created.id))
+           return p
+         }}
       />
     </div>
   )

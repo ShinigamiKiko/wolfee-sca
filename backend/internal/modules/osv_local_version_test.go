@@ -41,3 +41,37 @@ func TestOSVAffectsVersion_PlainRanges(t *testing.T) {
 		t.Error("1.9.9 predates introduced 2.0.0")
 	}
 }
+
+func TestOSVAffectsVersion_MultipleRangesAndNormalizedVersions(t *testing.T) {
+	v := osvVuln{Affected: []osvAffected{{Ranges: []osvRange{{Events: []osvEvent{
+		{Introduced: "0"}, {Fixed: "1.5.0"},
+		{Introduced: "2.0.0-0"}, {Fixed: "2.1.0"},
+	}}}}}}
+	cases := []struct {
+		version string
+		want    bool
+	}{
+		{"1.4.9", true},
+		{"v1.5.0", false},
+		{"1.6.0", false},
+		{"2.0.0-beta.1", true},
+		{"2.1.0", false},
+	}
+	for _, c := range cases {
+		if got := osvAffectsVersion(v, c.version); got != c.want {
+			t.Errorf("osvAffectsVersion(%q) = %v, want %v", c.version, got, c.want)
+		}
+	}
+}
+
+func TestOSVAffectsVersion_LastAffectedIsInclusive(t *testing.T) {
+	v := osvVuln{Affected: []osvAffected{{Ranges: []osvRange{{Events: []osvEvent{
+		{Introduced: "0"}, {LastAffected: "0.2.0"},
+	}}}}}}
+	if !osvAffectsVersion(v, "0.2.0") {
+		t.Fatal("last_affected must remain vulnerable")
+	}
+	if osvAffectsVersion(v, "0.3.0") {
+		t.Fatal("version after last_affected must be fixed")
+	}
+}

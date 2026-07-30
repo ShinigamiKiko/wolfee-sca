@@ -47,9 +47,10 @@ type ghPatch struct {
 }
 
 type ghVulnItem struct {
-	Package             ghPackage `json:"package"`
-	VulnerableFunctions []string  `json:"vulnerable_functions"`
-	FirstPatchedVersion ghPatch   `json:"first_patched_version"`
+	Package                ghPackage `json:"package"`
+	VulnerableVersionRange string    `json:"vulnerable_version_range"`
+	VulnerableFunctions    []string  `json:"vulnerable_functions"`
+	FirstPatchedVersion    ghPatch   `json:"first_patched_version"`
 }
 
 type ghAdvisoryResp struct {
@@ -155,18 +156,24 @@ func fetchGitHubAdvisory(ctx context.Context, ghsaID string) *GitHubAdvisory {
 
 	adv := &GitHubAdvisory{
 		Vuln: Vuln{
-			ID:        d.GHSAID,
-			Summary:   d.Summary,
-			Details:   d.Description,
-			Published: d.PublishedAt,
-			Severity:  strings.ToUpper(d.Severity),
-			Fix:       fix,
-			Aliases:   uniqStrings(aliases),
-			Refs:      uniqStrings(refs),
-			CVE:       d.CVEID,
-			Functions: uniqStrings(functions),
+			ID:           d.GHSAID,
+			Summary:      d.Summary,
+			Details:      d.Description,
+			Published:    d.PublishedAt,
+			Severity:     strings.ToUpper(d.Severity),
+			Fix:          fix,
+			FixedVersion: fix,
+			Aliases:      uniqStrings(aliases),
+			Refs:         uniqStrings(refs),
+			CVE:          d.CVEID,
+			Functions:    uniqStrings(functions),
 		},
 		AdvisoryType: d.AdvisoryType,
+	}
+	for _, item := range d.Vulns {
+		if strings.TrimSpace(item.VulnerableVersionRange) != "" {
+			adv.Vuln.VersionRanges = append(adv.Vuln.VersionRanges, item.VulnerableVersionRange)
+		}
 	}
 
 	if d.EPSS != nil {
@@ -260,12 +267,16 @@ func MergeWithGitHubAdvisory(v Vuln, adv *GitHubAdvisory) Vuln {
 	if v.Fix == "" {
 		v.Fix = adv.Vuln.Fix
 	}
+	if v.FixedVersion == "" {
+		v.FixedVersion = adv.Vuln.FixedVersion
+	}
 	v.Aliases = uniqStrings(append(v.Aliases, adv.Vuln.Aliases...))
 	v.Refs = uniqStrings(append(v.Refs, adv.Vuln.Refs...))
 	v.Functions = uniqStrings(append(v.Functions, adv.Vuln.Functions...))
+	v.VersionRanges = uniqStrings(append(v.VersionRanges, adv.Vuln.VersionRanges...))
+	v.AffectedVersions = uniqStrings(append(v.AffectedVersions, adv.Vuln.AffectedVersions...))
 	return v
 }
-
 
 func EcosystemToGH(osvEco string) string {
 	m := map[string]string{
@@ -289,7 +300,7 @@ func IsUnknownSev(s string) bool {
 	return isUnknownSeverity(s)
 }
 
-func FetchGitHubAdvisoriesByPackage(ctx context.Context, ecosystem, name string) []*GitHubAdvisory {
+func FetchGitHubAdvisoriesByPackage(ctx context.Context, ecosystem, name, version string) []*GitHubAdvisory {
 	if !externalDepsEnabled() {
 		return nil
 	}
@@ -339,6 +350,9 @@ func FetchGitHubAdvisoriesByPackage(ctx context.Context, ecosystem, name string)
 
 	out := make([]*GitHubAdvisory, 0, len(raw))
 	for _, d := range raw {
+		if !githubAdvisoryAffectsVersion(d.Vulns, version) {
+			continue
+		}
 		aliases := []string{}
 		if d.CVEID != "" {
 			aliases = append(aliases, d.CVEID)
@@ -370,18 +384,24 @@ func FetchGitHubAdvisoriesByPackage(ctx context.Context, ecosystem, name string)
 		sev := strings.ToUpper(d.Severity)
 		adv := &GitHubAdvisory{
 			Vuln: Vuln{
-				ID:        d.GHSAID,
-				Summary:   d.Summary,
-				Details:   d.Description,
-				Published: d.PublishedAt,
-				Severity:  sev,
-				Fix:       fix,
-				Aliases:   uniqStrings(aliases),
-				Refs:      uniqStrings(refs),
-				CVE:       d.CVEID,
-				Functions: uniqStrings(functions),
+				ID:           d.GHSAID,
+				Summary:      d.Summary,
+				Details:      d.Description,
+				Published:    d.PublishedAt,
+				Severity:     sev,
+				Fix:          fix,
+				FixedVersion: fix,
+				Aliases:      uniqStrings(aliases),
+				Refs:         uniqStrings(refs),
+				CVE:          d.CVEID,
+				Functions:    uniqStrings(functions),
 			},
 			AdvisoryType: d.AdvisoryType,
+		}
+		for _, item := range d.Vulns {
+			if strings.TrimSpace(item.VulnerableVersionRange) != "" {
+				adv.Vuln.VersionRanges = append(adv.Vuln.VersionRanges, item.VulnerableVersionRange)
+			}
 		}
 		if d.EPSS != nil {
 			adv.EPSS = &EPSSScore{EPSS: d.EPSS.Percentage, Percentile: d.EPSS.Percentile}
@@ -405,4 +425,13 @@ func FetchGitHubAdvisoriesByPackage(ctx context.Context, ecosystem, name string)
 		out = append(out, adv)
 	}
 	return out
+}
+
+func githubAdvisoryAffectsVersion(vulns []ghVulnItem, version string) bool {
+	for _, vuln := range vulns {
+		if strings.TrimSpace(vuln.VulnerableVersionRange) != "" && versionSatisfiesRange(version, vuln.VulnerableVersionRange) {
+			return true
+		}
+	}
+	return false
 }

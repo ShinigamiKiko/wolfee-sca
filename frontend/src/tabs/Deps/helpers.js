@@ -14,6 +14,8 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
   const normName = (v) => (v || '').toString().trim().toLowerCase()
   const normPurl = (v) => (v || '').toString().trim().toLowerCase()
   const mkNV = (name, ver) => `${normName(name)}@${ver || ''}`
+  const relationOf = c => String(c?._sbomRel || c?.relation || c?.Relation || (c?.scope === 'required' ? 'direct' : '')).toLowerCase()
+  const isDirect = c => relationOf(c) === 'direct'
 
   const sbomByNV = new Map()
   const sbomByPurl = new Map()
@@ -67,7 +69,7 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
 
   if (graph.root && (!graph.out.get(graph.root) || graph.out.get(graph.root).size === 0)) {
     ;(components || []).forEach(c => {
-      if (c?._sbomRel !== 'direct') return
+      if (!isDirect(c)) return
       const id = depKey({ name: c.name, version: c.version, purl: c.purl, bomRef: c['bom-ref'] || c._sbomRef })
       addEdge(graph.root, id)
     })
@@ -84,9 +86,10 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
 
   if (graph.root) {
     const q = [[graph.root]]
+    let qHead = 0
     const seen = new Set([graph.root])
-    while (q.length) {
-      const path = q.shift()
+    while (qHead < q.length) {
+      const path = q[qHead++]
       const cur = path[path.length - 1]
       ;[...(graph.out.get(cur) || [])].forEach(nxt => {
         if (seen.has(nxt)) return
@@ -103,11 +106,12 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
     scanResults.filter(sr => sr.rel === 'direct' && sr.rawDeps?.length > 0).map(sr => sr.pkg)
   )
 
-  const nodeMap = {}
+  const nodeMap = new Map()
+  const nodeByNV = new Map()
   const getOrCreate = (dep = {}) => {
     const key = depKey(dep)
-    if (!nodeMap[key]) {
-      nodeMap[key] = {
+    if (!nodeMap.has(key)) {
+      nodeMap.set(key, {
         id: key,
         name: dep.name || '',
         ver: dep.version || dep.ver || '',
@@ -118,9 +122,10 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
         sev: '', cves: 0, vulns: [], toxic: false, reach: 'UNKNOWN',
         hasNestedVuln: false,
         children: [], parents: [], _parents: new Set(), _childIds: new Set(), _attached: false,
-      }
+      })
+      nodeByNV.set(mkNV(nodeMap.get(key).name, nodeMap.get(key).ver), nodeMap.get(key))
     }
-    return nodeMap[key]
+    return nodeMap.get(key)
   }
 
   const rootSRsForBuild = scanResults.filter(sr => sbomRootNames.has(sr.pkg))
@@ -146,7 +151,7 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
 
   const byRef = new Map()
   const byName = new Map()
-  for (const n of Object.values(nodeMap)) {
+  for (const n of nodeMap.values()) {
     if (n.purl && !byRef.has(n.purl)) byRef.set(n.purl, n)
     if (n.bomRef && !byRef.has(n.bomRef)) byRef.set(n.bomRef, n)
     const nn = normName(n.name)
@@ -155,7 +160,7 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
     arr.push(n)
   }
 
-  Object.values(nodeMap).forEach(node => {
+  nodeMap.forEach(node => {
     const decodePurl = (raw = '') => raw.replace(/%40/gi, '@').replace(/%2F/gi, '/')
     const parseParentRef = (raw = '') => {
       const val = decodePurl((raw || '').toString().trim())
@@ -210,7 +215,7 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
         name: c.name, version: c.version, purl: c.purl,
         bomRef: c['bom-ref'] || c._sbomRef, sys: 'NPM',
       })
-      node.rel = relationById.get(node.id) || c._sbomRel || 'transitive'
+      node.rel = relationById.get(node.id) || relationOf(c) || 'transitive'
     })
 
     Object.entries(sbomDeps || {}).forEach(([parentRef, childRefs]) => {
@@ -223,20 +228,34 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
         if (!childComp) return
         const childNode = getOrCreate({ name: childComp.name, version: childComp.version, purl: childComp.purl, bomRef: childRef })
         if (childNode.id === parentNode.id) return
-        if (!parentNode.children.find(n => n.id === childNode.id)) {
+			if (!parentNode._childIds.has(childNode.id)) {
           parentNode.children.push(childNode)
+          parentNode._childIds.add(childNode.id)
           childNode._attached = true
         }
       })
     })
 
-    components.filter(c => c._sbomRel === 'direct').forEach(c => {
+    components.filter(isDirect).forEach(c => {
       const node = getOrCreate({ name: c.name, version: c.version, purl: c.purl, bomRef: c['bom-ref'] || c._sbomRef })
       if (!seenRoots.has(node.id)) {
         seenRoots.add(node.id)
         roots.push(node)
       }
     })
+
+    // Component endpoints may omit relation/scope when no dependency graph is
+    // stored. Keep the dependency tab useful by showing every component.
+    if (roots.length === 0) {
+      components.forEach(c => {
+        const node = getOrCreate({ name: c.name, version: c.version, purl: c.purl, bomRef: c['bom-ref'] || c._sbomRef })
+        if (!seenRoots.has(node.id)) {
+          seenRoots.add(node.id)
+          node.rel = 'direct'
+          roots.push(node)
+        }
+      })
+    }
   }
 
   const scopedFromPurl = (purl = '') => {
@@ -251,20 +270,17 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
     const srVer  = (sr.ver || '').toString().trim()
 
     let node = null
-    if (sr._bomRef && nodeMap[`bom:${sr._bomRef}`]) node = nodeMap[`bom:${sr._bomRef}`]
+    if (sr._bomRef && nodeMap.has(`bom:${sr._bomRef}`)) node = nodeMap.get(`bom:${sr._bomRef}`)
     if (!node && srPurl) {
       const bomRef = sbomByPurl.get(srPurl)
-      if (bomRef) node = nodeMap[`bom:${bomRef}`]
+      if (bomRef) node = nodeMap.get(`bom:${bomRef}`)
     }
     if (!node) {
-      node = Object.values(nodeMap).find(n => {
-        const nVer = (n.ver || '').toString().trim()
-        if (srVer && nVer !== srVer) return false
-        if (normName(n.name) === normName(sr.pkg)) return true
-        const nScoped = scopedFromPurl(n.purl || '')
-        if (nScoped && normName(nScoped) === normName(sr.pkg)) return true
-        return false
-      })
+      node = nodeByNV.get(mkNV(sr.pkg, srVer)) || null
+      if (!node) {
+        const scoped = scopedFromPurl(sr.purl || sr._purl || '')
+        node = nodeByNV.get(mkNV(scoped, srVer)) || null
+      }
     }
 
     if (node && realVulns.length > (node.cves || 0)) {
@@ -275,13 +291,13 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
     }
   })
 
-  Object.values(nodeMap).forEach(node => {
+  nodeMap.forEach(node => {
     if ((relationById.get(node.id) || node.rel) !== 'direct' || seenRoots.has(node.id)) return
     seenRoots.add(node.id)
     roots.push(node)
   })
 
-  Object.values(nodeMap).forEach(node => {
+  nodeMap.forEach(node => {
     node.rel = relationById.get(node.id) || node.rel
     node.introducedVia = (shortestPathById.get(node.id) || []).map(id => idToName.get(id) || id.replace(/^.*:/, '')).join(' -> ')
   })
@@ -302,7 +318,20 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
     return hasAny
   }
   const vulnMemo = new Map()
-  Object.values(nodeMap).forEach(node => markVulnBranch(node, new Set(), vulnMemo))
+  nodeMap.forEach(node => markVulnBranch(node, new Set(), vulnMemo))
+
+  const toxicMemo = new Map()
+  const markToxicBranch = (node, stack = new Set()) => {
+    if (!node?.id || stack.has(node.id)) return false
+    if (toxicMemo.has(node.id)) return toxicMemo.get(node.id)
+    stack.add(node.id)
+    const hasToxic = (node.children || []).some(child => child.toxic || markToxicBranch(child, stack))
+    stack.delete(node.id)
+    toxicMemo.set(node.id, hasToxic)
+    node.hasToxicDescendant = hasToxic
+    return hasToxic
+  }
+  nodeMap.forEach(node => markToxicBranch(node))
 
   const sortVis = new Set()
   const sortKids = (node) => {
@@ -318,26 +347,17 @@ export function buildTree(scanResults = [], components = [], sbomDeps = {}, sbom
   return roots
 }
 
-export const hasToxicDesc = (node) => {
-  const walk = (cur, seen = new Set()) => {
-    const key = cur?.id || cur?.name
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return (cur.children || []).some(c => c.toxic || walk(c, seen))
-  }
-  return walk(node)
-}
-
 export const allNodes = (nodes, out = []) => {
   const seen = new Set(out.map(n => n?.id || n?.name).filter(Boolean))
-  const walk = (arr) => {
-    ;(arr || []).forEach(n => {
-      const key = n?.id || n?.name
-      if (!key || seen.has(key)) return
-      seen.add(key); out.push(n); walk(n.children || [])
-    })
+  const stack = [...(nodes || [])].reverse()
+  while (stack.length) {
+    const n = stack.pop()
+    const key = n?.id || n?.name
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(n)
+    for (let i = (n.children || []).length - 1; i >= 0; i--) stack.push(n.children[i])
   }
-  walk(nodes)
   return out
 }
 
@@ -351,12 +371,58 @@ export function matches(n, q, mode) {
   return true
 }
 
-export const hasVisDesc = (n, q, mode) => {
-  const walk = (cur, seen = new Set()) => {
-    const key = cur?.id || cur?.name
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return (cur.children || []).some(c => matches(c, q, mode) || walk(c, seen))
+export function visibleRows(nodes, q, mode, openMap) {
+  const order = []
+  const seen = new Set()
+  const stack = [...(nodes || [])].reverse()
+  while (stack.length) {
+    const node = stack.pop()
+    if (!node?.id || seen.has(node.id)) continue
+    seen.add(node.id)
+    order.push(node)
+    for (let i = (node.children || []).length - 1; i >= 0; i--) stack.push(node.children[i])
   }
-  return walk(n)
+
+  const visible = new Map()
+  for (let i = order.length - 1; i >= 0; i--) {
+    const node = order[i]
+    visible.set(node.id, matches(node, q, mode) || (node.children || []).some(child => visible.get(child.id)))
+  }
+
+  const rows = []
+  const rendered = new Set()
+  const rowStack = [...(nodes || [])].reverse().map(node => ({ node, depth: 0 }))
+  while (rowStack.length) {
+    const { node, depth } = rowStack.pop()
+    if (!node?.id || rendered.has(node.id) || !visible.get(node.id)) continue
+    rendered.add(node.id)
+    const open = !!openMap[node.id]
+    rows.push({
+      node,
+      depth,
+      open,
+      hasVisibleDescendant: (node.children || []).some(child => visible.get(child.id)),
+    })
+    if (open) {
+      for (let i = (node.children || []).length - 1; i >= 0; i--) {
+        const child = node.children[i]
+        if (visible.get(child.id)) rowStack.push({ node: child, depth: depth + 1 })
+      }
+    }
+  }
+  return rows
+}
+
+export function indexNodes(nodes) {
+	const nodeById = new Map()
+	const childrenById = new Map()
+	const stack = [...(nodes || [])]
+	while (stack.length) {
+		const node = stack.pop()
+		if (!node?.id || nodeById.has(node.id)) continue
+		nodeById.set(node.id, node)
+		childrenById.set(node.id, node.children || [])
+		for (const child of node.children || []) stack.push(child)
+	}
+	return { nodeById, childrenById }
 }

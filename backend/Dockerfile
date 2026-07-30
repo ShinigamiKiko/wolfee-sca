@@ -157,6 +157,7 @@ RUN set -eux; \
 # ── Build Go binary ───────────────────────────────────────────
 COPY go.mod go.sum ./
 RUN go mod download
+ARG SOURCE_REV=dev
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-s -w" \

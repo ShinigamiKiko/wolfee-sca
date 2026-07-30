@@ -1,4 +1,4 @@
-import { mergeVuln, normalizeFindingVuln, sameVuln, sbomFromComponents, uid } from './helpers'
+import { isVersionAtLeast, mergeVuln, normalizeFindingVuln, sameVuln, sbomFromComponents, uid } from './helpers'
 
 export function buildFindingsResults(project, findings, components, opts = {}) {
   const p = project
@@ -57,6 +57,10 @@ export function buildFindingsResults(project, findings, components, opts = {}) {
 
   for (const f of (findings || [])) {
     if (String(f.delta || '').toUpperCase() === 'FIXED') continue
+		const findingVersion = f.component?.version || ''
+		const rawFixed = f.vulnerability?.fixedVersion || f.vulnerability?.fixed || f.vulnerability?.fix || ''
+		const findingFixed = Array.isArray(rawFixed) ? rawFixed[0] || '' : rawFixed
+		if (findingVersion && findingFixed && isVersionAtLeast(findingVersion, findingFixed)) continue
 
     const keyCandidates = makeKeys(
       f.component?.name || '',
@@ -100,7 +104,10 @@ export function buildFindingsResults(project, findings, components, opts = {}) {
       published: v.published || '',
       severity: sev,
       fix: v.fix || '',
-      fixedVersion: v.fixedVersion || '',
+      fixedVersion: (() => {
+        const fixed = v.fixedVersion || v.fixed || v.fix || ''
+        return Array.isArray(fixed) ? fixed[0] || '' : fixed
+      })(),
       fixAvailable: v.fixAvailable || false,
       aliases: normalizedV.aliases,
       refs: normalizedV.refs,

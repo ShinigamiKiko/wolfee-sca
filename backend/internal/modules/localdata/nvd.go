@@ -10,14 +10,15 @@ import (
 )
 
 type NVDCVSSEntry struct {
-	CVE         string
-	Description string
-	CVSS3Score  float64
-	CVSS3Vector string
-	CVSS3Sev    string
-	CVSS2Score  float64
-	CVSS2Vector string
-	CVSS2Sev    string
+	CVE           string
+	Description   string
+	CVSS3Score    float64
+	CVSS3Vector   string
+	CVSS3Sev      string
+	CVSS2Score    float64
+	CVSS2Vector   string
+	CVSS2Sev      string
+	VersionRanges []string
 }
 
 var (
@@ -144,6 +145,17 @@ func decodeOneRecord(raw json.RawMessage) *NVDCVSSEntry {
 			CVSSMetricV30 []cvssV3Metric `json:"cvssMetricV30"`
 			CVSSMetricV2  []cvssV2Metric `json:"cvssMetricV2"`
 		} `json:"metrics"`
+		Configurations []struct {
+			Nodes []struct {
+				CPEMatch []struct {
+					Vulnerable            bool   `json:"vulnerable"`
+					VersionStartIncluding string `json:"versionStartIncluding"`
+					VersionStartExcluding string `json:"versionStartExcluding"`
+					VersionEndIncluding   string `json:"versionEndIncluding"`
+					VersionEndExcluding   string `json:"versionEndExcluding"`
+				} `json:"cpeMatch"`
+			} `json:"nodes"`
+		} `json:"configurations"`
 	}
 	if err := json.Unmarshal(raw, &modern); err == nil && modern.ID != "" {
 		e := &NVDCVSSEntry{CVE: modern.ID}
@@ -161,6 +173,29 @@ func decodeOneRecord(raw json.RawMessage) *NVDCVSSEntry {
 			applyCVSSv3(e, modern.Metrics.CVSSMetricV40)
 		}
 		applyCVSSv2(e, modern.Metrics.CVSSMetricV2)
+		for _, configuration := range modern.Configurations {
+			for _, node := range configuration.Nodes {
+				for _, match := range node.CPEMatch {
+					if !match.Vulnerable {
+						continue
+					}
+					lower, upper := "", ""
+					if match.VersionStartIncluding != "" {
+						lower = ">=" + match.VersionStartIncluding
+					} else if match.VersionStartExcluding != "" {
+						lower = ">" + match.VersionStartExcluding
+					}
+					if match.VersionEndIncluding != "" {
+						upper = "<=" + match.VersionEndIncluding
+					} else if match.VersionEndExcluding != "" {
+						upper = "<" + match.VersionEndExcluding
+					}
+					if lower != "" || upper != "" {
+						e.VersionRanges = append(e.VersionRanges, lower+" "+upper)
+					}
+				}
+			}
+		}
 		return e
 	}
 

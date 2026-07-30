@@ -22,8 +22,9 @@ type osvBatchReq struct {
 	Queries []osvQuery `json:"queries"`
 }
 type osvEvent struct {
-	Introduced string `json:"introduced"`
-	Fixed      string `json:"fixed"`
+	Introduced   string `json:"introduced"`
+	Fixed        string `json:"fixed"`
+	LastAffected string `json:"last_affected"`
 }
 type osvRange struct {
 	Events []osvEvent `json:"events"`
@@ -247,12 +248,17 @@ func MergeWithOSV(v Vuln, osv *Vuln) Vuln {
 	if v.Fix == "" {
 		v.Fix = osv.Fix
 	}
+	if v.FixedVersion == "" {
+		v.FixedVersion = osv.FixedVersion
+	}
 	if isUnknownSeverity(v.Severity) && !isUnknownSeverity(osv.Severity) {
 		v.Severity = osv.Severity
 	}
 	v.Aliases = uniqStrings(append(v.Aliases, osv.Aliases...))
 	v.Refs = uniqStrings(append(v.Refs, osv.Refs...))
 	v.Functions = uniqStrings(append(v.Functions, osv.Functions...))
+	v.VersionRanges = uniqStrings(append(v.VersionRanges, osv.VersionRanges...))
+	v.AffectedVersions = uniqStrings(append(v.AffectedVersions, osv.AffectedVersions...))
 	if v.CVSSScore == 0 && osv.CVSSScore > 0 {
 		v.CVSSScore = osv.CVSSScore
 		v.CVSSVector = osv.CVSSVector
