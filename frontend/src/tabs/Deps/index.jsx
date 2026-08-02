@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import VulnPanel from '../../components/VulnPanel'
-import TreeNodes from './TreeNodes'
-import { COL, allNodes, buildTree, hasVisDesc, matches } from './helpers'
+import { VirtualTreeNodes } from './TreeNodes'
+import { COL, allNodes, buildTree, indexNodes, visibleRows } from './helpers'
+import './styles.scss'
 
 export default function DepsTab({ project: p }) {
   const [q, setQ] = useState('')
   const [mode, setMode] = useState('all')
   const [openMap, setMap] = useState({})
   const [vulnNode, setVulnNode] = useState(null)
+  const deferredQ = useDeferredValue(q)
 
   const tree = useMemo(() => {
     if (p.scanResults?.length) return buildTree(p.scanResults, p.components || [], p.sbomDeps || {}, p.sbomRoots || [])
@@ -16,6 +18,8 @@ export default function DepsTab({ project: p }) {
   }, [p.scanResults, p.components, p.sbomDeps, p.sbomRoots])
 
   const all = useMemo(() => allNodes(tree), [tree])
+  const { nodeById } = useMemo(() => indexNodes(tree), [tree])
+  const rows = useMemo(() => visibleRows(tree, deferredQ, mode, openMap), [tree, deferredQ, mode, openMap])
   const stats = useMemo(() => ({
     total: all.length,
     direct: all.filter(n => n.rel === 'direct').length,
@@ -49,7 +53,7 @@ export default function DepsTab({ project: p }) {
     )
   }
 
-  const nothingVisible = tree.every(n => !matches(n, q, mode) && !hasVisDesc(n, q, mode))
+  const nothingVisible = rows.length === 0
 
   return (
     <>
@@ -95,11 +99,10 @@ export default function DepsTab({ project: p }) {
           </div>
           {nothingVisible
             ? <div style={{padding:'48px',textAlign:'center',fontSize:12,color:'var(--dim)'}}>No packages match your filter.</div>
-            : <TreeNodes nodes={tree} depth={0} q={q} mode={mode} openMap={openMap} onToggle={toggle} onVulnClick={node => {
-                const sr = (p.scanResults || []).find(s => s.pkg === node.name)
-                const fullVulns = sr?.vulns?.length ? sr.vulns : node.vulns
-                setVulnNode({ ...node, vulns: fullVulns || node.vulns })
-              }} />}
+             : <VirtualTreeNodes rows={rows} onToggle={toggle} onVulnClick={node => {
+                 const indexed = nodeById.get(node.id) || node
+                 setVulnNode(indexed)
+               }} />}
         </div>
 
         <div style={{display:'flex',gap:16,flexWrap:'wrap',marginTop:12,fontSize:11,color:'var(--sub)',alignItems:'center'}}>

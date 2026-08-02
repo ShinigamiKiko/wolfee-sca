@@ -107,7 +107,7 @@ func Scan(ctx context.Context, system, pkg, version string) (*modules.ScanResult
 				if ghEco == "" {
 					return
 				}
-				advs := modules.FetchGitHubAdvisoriesByPackage(ctx, ghEco, d.Name)
+				advs := modules.FetchGitHubAdvisoriesByPackage(ctx, ghEco, d.Name, d.Version)
 				if len(advs) == 0 {
 					return
 				}
@@ -144,6 +144,7 @@ func Scan(ctx context.Context, system, pkg, version string) (*modules.ScanResult
 
 		merged := mergeVulns(osv, son, ghVulns)
 		merged = stripMalwareVulns(merged)
+		merged = modules.FilterVulnsForVersion(merged, dep.Version)
 		mergedPerDep[i] = merged
 		if len(merged) > 0 {
 			knownVulnDeps[depKey(dep)] = true
@@ -161,6 +162,7 @@ func Scan(ctx context.Context, system, pkg, version string) (*modules.ScanResult
 		if len(vdb) > 0 {
 			mergedPerDep[i] = mergeVulns(mergedPerDep[i], vdb)
 		}
+		mergedPerDep[i] = modules.FilterVulnsForVersion(mergedPerDep[i], dep.Version)
 		for _, v := range mergedPerDep[i] {
 			if len(v.ID) > 5 && v.ID[:5] == "GHSA-" {
 				ghsaSet[v.ID] = struct{}{}
@@ -212,6 +214,7 @@ func Scan(ctx context.Context, system, pkg, version string) (*modules.ScanResult
 				cveSet[mergedPerDep[i][j].CVE] = struct{}{}
 			}
 		}
+		mergedPerDep[i] = modules.FilterVulnsForVersion(mergedPerDep[i], deps[i].Version)
 	}
 	phase("merge+osv-enrich", enrichStart)
 
@@ -236,6 +239,17 @@ func Scan(ctx context.Context, system, pkg, version string) (*modules.ScanResult
 	go func() { defer enrichWG.Done(); pocMap = modules.FetchPoCs(ctx, allCVEs) }()
 	enrichWG.Wait()
 	phase("bulk-epss-kev-cvss-poc", bulkStart)
+	for i := range mergedPerDep {
+		for j := range mergedPerDep[i] {
+			v := &mergedPerDep[i][j]
+			if v.CVE != "" {
+				if cvss := cvssMap[v.CVE]; cvss != nil && len(cvss.VersionRanges) > 0 && len(v.VersionRanges) == 0 {
+					v.VersionRanges = cvss.VersionRanges
+				}
+			}
+		}
+		mergedPerDep[i] = modules.FilterVulnsForVersion(mergedPerDep[i], deps[i].Version)
+	}
 
 	toxicWaitStart := time.Now()
 	toxicWG.Wait()

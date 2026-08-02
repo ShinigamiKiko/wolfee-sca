@@ -11,11 +11,12 @@ import {
   rescanBom,
   waitForBomProcessing,
   fetchComponents,
+  fetchComponentEdges,
   fetchFindings,
   fetchComponentsByBOM,
   fetchFindingsByBOM,
-  fetchScanHistory,
-  fetchBomById,
+	fetchScanHistory,
+	fetchBomById,
 	fetchCVEBatch,
 	fetchProjectBranches,
 } from '../../lib/api'
@@ -37,6 +38,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
 	const [branches, setBranches] = useState([])
 	const [selectedBranch, setSelectedBranch] = useState(null)
 	const [branchesLoading, setBranchesLoading] = useState(true)
+	const [historyLoading, setHistoryLoading] = useState(false)
 	const [settingsDirty, setSettingsDirty] = useState(false)
 	const abortRef = useRef(null)
 
@@ -62,9 +64,11 @@ export default function ProjectDetail({ store, pid, onBack }) {
 		updateLocationQuery(i, selectedBranch)
 	}
 
-	const { projects, saveFindingsResults, startScan, cancelScan, clearProjectData, deleteProject, deleteScan } = store
-	const p = projects.find(x => x.id === pid)
-	const apiId = p?._uuid || pid
+  const { projects, saveFindingsResults, startScan, cancelScan, clearProjectData, deleteProject, deleteScan } = store
+  const p = projects.find(x => x.id === pid)
+  const apiId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p?._uuid || '')
+    ? p._uuid
+    : null
 
 	useEffect(() => {
 		if (!apiId) return
@@ -82,7 +86,8 @@ export default function ProjectDetail({ store, pid, onBack }) {
 			})
 			.catch(e => {
 				if (e.name === 'AbortError') return
-				setErr(`Cannot load branches: ${e.message}`)
+        console.warn('[wolfee] branch metadata unavailable:', e.message)
+        setBranches([])
 				setSelectedBranch('main')
 			})
 			.finally(() => setBranchesLoading(false))
@@ -91,83 +96,82 @@ export default function ProjectDetail({ store, pid, onBack }) {
 
 	useEffect(() => {
 		if (!p || selectedBranch == null) return
-		clearProjectData(pid)
 		let cancelled = false
 		;(async () => {
 			try {
-				const jobs = await fetchScanHistory(apiId, undefined, selectedBranch)
-        console.info('[wolfee][sbom-tab] raw jobs', (jobs || []).map(j => ({
-          jobUuid: j.uuid,
-          bomUuid: j.bomUuid,
-          status: j.status,
-        })))
-
-        const doneJobs = (jobs || [])
-          .filter(j => (j.status === 'DONE' || j.status === 'done'))
-          .reverse()
-
-        console.info('[wolfee][sbom-tab] filtered done jobs', doneJobs.map(j => ({
-          jobUuid: j.uuid,
-          bomUuid: j.bomUuid,
-          status: j.status,
-        })))
-
-        if (doneJobs.length > 0) {
-					console.info(`[wolfee][sbom-tab] restoring ${doneJobs.length} scan snapshots for project=${apiId} branch=${selectedBranch}`)
-          console.info(
-            '[wolfee][sbom-tab] restore jobs list',
-            doneJobs.map(j => `job=${j.uuid} bom=${j.bomUuid} status=${j.status}`)
-          )
-          for (const job of doneJobs) {
-            if (cancelled) {
-              console.warn(`[wolfee][sbom-tab] restore cancelled on bom=${job.bomUuid}`)
-              return
-            }
-            console.info(
-              `[wolfee][sbom-tab] processing restore job job=${job.uuid} bom=${job.bomUuid} status=${job.status}`
-            )
-            if (!job?.bomUuid) {
-              console.warn('[wolfee][sbom-tab] skipped job without bomUuid', job)
-              continue
-            }
-            const [rawBom, components, findings] = await Promise.all([
-              fetchBomById(job.bomUuid),
-              fetchComponentsByBOM(job.bomUuid),
-              fetchFindingsByBOM(job.bomUuid),
-            ])
-            const parsed = rawBom ? parseSbom(rawBom) : null
-            const sbom = parsed || sbomFromComponents(components)
-            if (!components?.length && !findings?.length && !sbom) continue
-            const enrichedComponents = enrichComponentsFromSbom(components || [], parsed?.components || [])
-            const sbomFindings = sbomVulnsToFindings(parsed?.sbomVulns || [], parsed?.components || [])
-            saveFindingsResults(pid, [...(findings || []), ...sbomFindings], enrichedComponents, {
-              createNewScan: true,
-              bomUUID: job.bomUuid,
-              at: job.createdAt ? new Date(job.createdAt) : undefined,
-              sbom: sbom || undefined,
-            })
-            console.info(`[wolfee][sbom-tab] restored bom=${job.bomUuid} for project=${apiId}`)
-            console.info(`[wolfee][sbom-tab] finished restore job bom=${job.bomUuid}`)
-          }
-          return
-        }
-
-			const [components, findings] = await Promise.all([
-				fetchComponents(apiId, undefined, selectedBranch),
-				fetchFindings(apiId, undefined, selectedBranch),
-			])
-        if (cancelled || (!components?.length && !findings?.length)) return
+			let branch = selectedBranch
+			let components
+			let findings
+			let edges
+			try {
+				[components, findings, edges] = await Promise.all([
+					fetchComponents(apiId, undefined, branch),
+					fetchFindings(apiId, undefined, branch),
+					fetchComponentEdges(apiId, undefined, branch),
+				])
+			} catch (e) {
+				if (e?.status !== 404 || branch === 'main') throw e
+				branch = 'main'
+				[components, findings, edges] = await Promise.all([
+					fetchComponents(apiId, undefined, branch),
+					fetchFindings(apiId, undefined, branch),
+					fetchComponentEdges(apiId, undefined, branch),
+				])
+				if (!cancelled) {
+					setSelectedBranch('main')
+					updateLocationQuery(tab, 'main')
+				}
+			}
+		if (cancelled) return
+		clearProjectData(pid)
+		if (!components?.length && !findings?.length) return
         saveFindingsResults(pid, findings || [], components || [], {
           createNewScan: true,
-          sbom: sbomFromComponents(components) || undefined,
+          sbom: sbomFromComponents(components, edges) || undefined,
         })
       } catch {
+        // A missing branch falls back to main above; other load failures stay silent
+        // to avoid a red error flash in the shared header.
       }
     })()
     return () => { cancelled = true }
 	}, [apiId, pid, selectedBranch, saveFindingsResults, clearProjectData])
 
+	const loadHistory = useCallback(async () => {
+		if (historyLoading || !selectedBranch) return
+		setHistoryLoading(true)
+		try {
+			const jobs = await fetchScanHistory(apiId, undefined, selectedBranch)
+			const doneJobs = (jobs || []).filter(j => /done/i.test(j.status || '') && j.bomUuid)
+			for (const job of doneJobs) {
+				const [rawBom, components, findings] = await Promise.all([
+					fetchBomById(job.bomUuid),
+					fetchComponentsByBOM(job.bomUuid),
+					fetchFindingsByBOM(job.bomUuid),
+				])
+				const parsed = rawBom ? parseSbom(rawBom) : null
+				if (!components?.length && !findings?.length && !parsed) continue
+				const enrichedComponents = enrichComponentsFromSbom(components || [], parsed?.components || [])
+				const sbomFindings = sbomVulnsToFindings(parsed?.sbomVulns || [], parsed?.components || [])
+				saveFindingsResults(pid, [...(findings || []), ...sbomFindings], enrichedComponents, {
+					createNewScan: true,
+					bomUUID: job.bomUuid,
+					at: job.createdAt ? new Date(job.createdAt) : undefined,
+					sbom: parsed || sbomFromComponents(components || []),
+				})
+			}
+		} catch (e) {
+			setErr(`Could not load scan history: ${e.message}`)
+		} finally {
+			setHistoryLoading(false)
+		}
+	}, [apiId, pid, selectedBranch, historyLoading, saveFindingsResults])
+
   const executeRescan = useCallback(async () => {
+    if (!apiId) {
+      setErr('Project is still being created. Please wait a moment and retry.')
+      return
+    }
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
@@ -193,10 +197,12 @@ export default function ProjectDetail({ store, pid, onBack }) {
 			fetchComponents(apiId, ctrl.signal, selectedBranch),
 			fetchFindings(apiId, ctrl.signal, selectedBranch),
           ])
+      const edges = await fetchComponentEdges(apiId, ctrl.signal, selectedBranch)
 
       saveFindingsResults(pid, findings || [], components || [], {
         createNewScan: true,
         bomUUID,
+        sbom: sbomFromComponents(components, edges) || undefined,
       })
       setScanStatus('')
 
@@ -229,6 +235,10 @@ export default function ProjectDetail({ store, pid, onBack }) {
 	}, [pid, apiId, selectedBranch, saveFindingsResults, startScan, cancelScan])
 
   const executeDirectScan = useCallback(async (bomFile, parsed) => {
+    if (!apiId) {
+      setErr('Project is still being created. Please wait a moment and retry.')
+      return
+    }
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
@@ -283,8 +293,11 @@ export default function ProjectDetail({ store, pid, onBack }) {
       function mergeWithEnrichment(sbom, backend) {
         const sbomArr = Array.isArray(sbom) ? sbom : []
         const backendArr = Array.isArray(backend) ? backend : []
+        // The backend has the current installed version and authoritative
+        // range filtering. SBOM CVEs may enrich matching backend findings,
+        // but must never resurrect a backend-filtered or fixed CVE.
+        if (!backendArr.length) return []
         if (!sbomArr.length) return backendArr
-        if (!backendArr.length) return sbomArr
 
         const idKeys = (v) => {
           if (!v) return []
@@ -312,8 +325,12 @@ export default function ProjectDetail({ store, pid, onBack }) {
           }
           for (const k of ks) byId.set(`${compKey}::${k}`, slotIdx)
         }
-        for (const f of sbomArr) placeOrMerge(f)
         for (const f of backendArr) placeOrMerge(f)
+        for (const f of sbomArr) {
+          const keys = idKeys(f?.vulnerability || {})
+          const compKey = f?.component ? `${f.component.purl || ''}|${f.component.name || ''}@${f.component.version || ''}` : ''
+          if (keys.some(k => byId.has(`${compKey}::${k}`))) placeOrMerge(f)
+        }
         const sbomOnlyUnknown = sbomArr.filter(f => !(f.vulnerability?.severity || '').match(/^(CRITICAL|HIGH|MEDIUM|LOW)$/i)).length
         console.info(`[wolfee][enrich] sbom=${sbomArr.length} backend=${backendArr.length} merged=${slots.length} sbom_unknown=${sbomOnlyUnknown}`)
         return slots
@@ -427,7 +444,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
     }
 	}, [pid, apiId, selectedBranch, saveFindingsResults, startScan, cancelScan])
 
-  if (!p) return <div className="error-state">Project not found.</div>
+	  if (!p) return null
 
   const scanning    = p.st === 'scanning'
   const scans       = p.scans || []
@@ -539,7 +556,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
             ? <button className="btn btn-outline" onClick={() => { abortRef.current?.abort(); cancelScan(pid); setScanStatus('') }}>
                 <span className="spin-ico">↻</span> Cancel
               </button>
-            : <button className="btn btn-accent" disabled={!p.components?.length} onClick={executeRescan}>↗ Re-scan</button>
+            : <button className="btn btn-accent" disabled={!apiId || !p.components?.length} onClick={executeRescan}>↗ Re-scan</button>
           }
           <button
             className="btn"
@@ -570,7 +587,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
           <div className="pg"><Overview project={pView} active={tab===0}/></div>
         </div>
         <div className={`dtab-section${tab===1?' on':''}`}>
-          <div className="pg"><SbomTab project={pView} onDeleteScan={(scanIdx) => deleteScan(pid, scanIdx)} onImport={handleImportFile}/></div>
+          <div className="pg"><SbomTab project={pView} onDeleteScan={(scanIdx) => deleteScan(pid, scanIdx)} onImport={handleImportFile} onLoadHistory={loadHistory} historyLoading={historyLoading}/></div>
         </div>
         <div className={`dtab-section${tab===2?' on':''}`}>
 			{tab === 2 && <div className="pg"><ImagesTab projectUuid={apiId} projectId={pid} branch={selectedBranch} store={store}/></div>}

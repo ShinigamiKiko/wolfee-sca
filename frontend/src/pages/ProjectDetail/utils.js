@@ -281,22 +281,40 @@ export function enrichComponentsFromSbom(backendComps, sbomComps) {
   })
 }
 
-export function sbomFromComponents(components) {
+export function sbomFromComponents(components, edges = []) {
   if (!Array.isArray(components) || components.length === 0) return null
+  // The API never returns bom-ref, so purl is the identity the graph is keyed
+  // by — component_edges stores parent/child as purls too.
+  const refOf = c => c.bomRef || c.bom_ref || c.purl || c.packageUrl || `${c.name}@${c.version || ''}`
   const normalized = components.map(c => ({
     name: c.name,
     version: c.version || '',
     purl: c.purl || c.packageUrl || '',
-    ['bom-ref']: c.bomRef || c.bom_ref || '',
+    ['bom-ref']: refOf(c),
     _sbomRel: (c.relation || 'unknown').toLowerCase(),
-    _sbomRef: c.bomRef || '',
+    _sbomRef: refOf(c),
   }))
+
+  const sbomDeps = {}
+  const children = new Set()
+  const parents = new Set()
+  for (const e of (Array.isArray(edges) ? edges : [])) {
+    const parent = e?.parentPurl || e?.ParentPurl || ''
+    const child = e?.childPurl || e?.ChildPurl || ''
+    if (!parent || !child || parent === child) continue
+    if (!sbomDeps[parent]) sbomDeps[parent] = []
+    if (!sbomDeps[parent].includes(child)) sbomDeps[parent].push(child)
+    parents.add(parent)
+    children.add(child)
+  }
+  const sbomRoots = [...parents].filter(ref => !children.has(ref))
+
   return {
     fmt: 'CycloneDX (restored from scanner data)',
     totalComponents: normalized.length,
     components: normalized,
     scanComponents: normalized.filter(c => c._sbomRel === 'direct'),
-    sbomDeps: {},
-    sbomRoots: [],
+    sbomDeps,
+    sbomRoots,
   }
 }

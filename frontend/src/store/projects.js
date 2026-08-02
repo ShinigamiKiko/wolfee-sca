@@ -1,15 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   fetchTriage, addTriage, removeTriage,
-  fetchFindings, fetchComponents,
-  fetchScanHistory, fetchFindingsByBOM, fetchComponentsByBOM,
   deleteBom,
 } from '../lib/api'
 import {
   apiToLocal,
   formatScanAt,
   makeLocal,
-  sbomFromComponents,
   slugify,
   uid,
   uniqueSlug,
@@ -27,7 +24,7 @@ export function useProjects() {
   const projectsRef = useRef(projects)
   projectsRef.current = projects
 
-  const addProject = useCallback((name) => {
+  const addProject = useCallback((name, onCreated) => {
     const normalizedName = name.trim()
     let createdProject = null
     let placeholderId = null
@@ -53,7 +50,8 @@ export function useProjects() {
         .then(r => r.ok ? r.json() : null)
         .then(created => {
           if (!created) return
-          setProjects(cur => cur.map(p2 => (p2.id === id ? { ...p2, ...apiToLocal(created) } : p2)))
+           setProjects(cur => cur.map(p2 => (p2.id === id ? { ...p2, ...apiToLocal(created), id: p2.id } : p2)))
+           onCreated?.({ ...apiToLocal(created), id })
         })
         .catch(err => console.error('[store] addProject failed:', err))
     }
@@ -306,54 +304,7 @@ export function useProjects() {
         if (cancelled) return
         setTriageByProject(Object.fromEntries(triageResults))
 
-        await Promise.all(locals.map(async p => {
-          try {
-            const jobs = await fetchScanHistory(p._uuid).catch(err => {
-              console.warn('[wolfee] scan history hydrate failed', p.id, err?.message || err)
-              return []
-            })
-            if (cancelled) return
-            const doneJobs = (jobs || [])
-              .filter(j => j.status === 'DONE' || j.status === 'done')
-              .reverse()
-
-            if (doneJobs.length > 0) {
-              for (const job of doneJobs) {
-                if (cancelled || !job?.bomUuid) continue
-                const [components, findings] = await Promise.all([
-                  fetchComponentsByBOM(job.bomUuid).catch(err => {
-                    console.warn('[wolfee] BOM components hydrate failed', job.bomUuid, err?.message || err)
-                    return []
-                  }),
-                  fetchFindingsByBOM(job.bomUuid).catch(err => {
-                    console.warn('[wolfee] BOM findings hydrate failed', job.bomUuid, err?.message || err)
-                    return []
-                  }),
-                ])
-                if (cancelled) return
-                if (!components?.length && !findings?.length) continue
-                saveFindingsResults(p.id, findings || [], components || [], {
-                  createNewScan: true,
-                  bomUUID: job.bomUuid,
-                  at: job.createdAt ? new Date(job.createdAt) : undefined,
-                  sbom: sbomFromComponents(components || []),
-                })
-              }
-              return
-            }
-
-            const [findings, components] = await Promise.all([
-              fetchFindings(p._uuid).catch(() => []),
-              fetchComponents(p._uuid).catch(() => []),
-            ])
-            if (cancelled) return
-            if ((findings && findings.length) || (components && components.length)) {
-              saveFindingsResults(p.id, findings || [], components || [], { sbom: sbomFromComponents(components || []) })
-            }
-          } catch (e) {
-            console.warn('[wolfee] startup hydration error for project', p.id, e?.message || e)
-          }
-        }))
+        // Project data is loaded by ProjectDetail for the selected branch only.
       })
       .catch(err => {
         if (cancelled) return

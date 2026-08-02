@@ -284,6 +284,43 @@ export function vulnIdentity(v) {
   return ''
 }
 
+function parseComparableVersion(raw) {
+  let value = String(raw || '').trim()
+  if (/^v/i.test(value)) value = value.slice(1)
+  value = value.split('+', 1)[0]
+  const [core, pre = ''] = value.split('-', 2)
+  const numbers = core.split('.')
+  if (numbers.length < 1 || numbers.length > 3 || numbers.some(part => !/^\d+$/.test(part))) return null
+  const result = numbers.map(Number)
+  while (result.length < 3) result.push(0)
+  return { numbers: result, pre: pre ? pre.split('.') : [] }
+}
+
+export function isVersionAtLeast(version, minimum) {
+  const current = parseComparableVersion(version)
+  const target = parseComparableVersion(minimum)
+  if (!current || !target) return false
+  for (let i = 0; i < 3; i++) {
+    if (current.numbers[i] !== target.numbers[i]) return current.numbers[i] > target.numbers[i]
+  }
+  if (!current.pre.length && !target.pre.length) return true
+  if (!current.pre.length) return true
+  if (!target.pre.length) return false
+  for (let i = 0; i < Math.max(current.pre.length, target.pre.length); i++) {
+    if (i >= current.pre.length) return false
+    if (i >= target.pre.length) return true
+    const a = current.pre[i]
+    const b = target.pre[i]
+    if (a === b) continue
+    const an = /^\d+$/.test(a)
+    const bn = /^\d+$/.test(b)
+    if (an && bn) return Number(a) > Number(b)
+    if (an !== bn) return !an
+    return a > b
+  }
+  return true
+}
+
 export function normalizeDep(raw) {
   return {
     name: raw?.name || raw?.Name || '',

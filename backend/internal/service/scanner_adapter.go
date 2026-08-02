@@ -38,20 +38,21 @@ func (a *ScannerAdapter) Scan(ctx context.Context, system, name, version string)
 	for _, dep := range result.Deps {
 		for _, v := range dep.Vulns {
 			dv := domain.Vulnerability{
-				ID:         v.ID,
-				CVE:        v.CVE,
-				Summary:    v.Summary,
-				Details:    v.Details,
-				Published:  v.Published,
-				Severity:   v.Severity,
-				InKEV:      v.InKEV,
-				HasPoC:     len(v.PoCs) > 0,
-				Fix:        v.Fix,
-				Aliases:    v.Aliases,
-				Refs:       v.Refs,
-				AffectsPkg: dep.Name,
-				AffectsVer: dep.Version,
-				AffectsSys: dep.System,
+				ID:           v.ID,
+				CVE:          v.CVE,
+				Summary:      v.Summary,
+				Details:      v.Details,
+				Published:    v.Published,
+				Severity:     v.Severity,
+				InKEV:        v.InKEV,
+				HasPoC:       len(v.PoCs) > 0,
+				Fix:          v.Fix,
+				FixedVersion: v.FixedVersion,
+				Aliases:      v.Aliases,
+				Refs:         v.Refs,
+				AffectsPkg:   dep.Name,
+				AffectsVer:   dep.Version,
+				AffectsSys:   dep.System,
 			}
 			if v.CVSS != nil {
 				if v.CVSS.CVSS3 != nil {

@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"sca-go/internal/domain"
+	"sca-go/internal/modules"
 	"sca-go/internal/repository"
 )
 
@@ -26,6 +28,9 @@ func (s *Service) finalizeProcessedJob(
 ) error {
 	if totalComp > 0 && unknownComp == totalComp {
 		return fail(fmt.Errorf("all components are unknown or invalid"))
+	}
+	if err := validateFinalizedArtifacts(job, components, findings, edges); err != nil {
+		return fail(err)
 	}
 
 	currentKeys := make(map[string]bool, len(findings))
@@ -50,6 +55,19 @@ func (s *Service) finalizeProcessedJob(
 		prev.BOMUUID = job.BOMUUID
 		prev.ComponentUUID = newCompUUID
 		prev.Delta = domain.DeltaFixed
+		if prev.Vulnerability.FixedVersion == "" || strings.HasPrefix(prev.Vulnerability.FixedVersion, ">") {
+			lookupID := prev.Vulnerability.ID
+			if lookupID == "" {
+				lookupID = prev.Vulnerability.CVE
+			}
+			fixedVersion := modules.FixedVersionForVuln(ctx, lookupID)
+			if strings.HasPrefix(fixedVersion, ">") && prev.ComponentVersion != "" {
+				// The advisory gives only last_affected. The current BOM version
+				// is the first verified non-affected version we can report.
+				fixedVersion = prev.ComponentVersion
+			}
+			prev.Vulnerability.FixedVersion = fixedVersion
+		}
 		prev.Gate = "pass"
 		prev.PolicyAction = "allow"
 		prev.PolicyWhy = "fixed in current BOM"
@@ -147,5 +165,33 @@ func (s *Service) finalizeProcessedJob(
 	}
 
 	s.notifyScanComplete(job, findings, summary)
+	return nil
+}
+
+func validateFinalizedArtifacts(job *domain.Job, components []domain.Component, findings []domain.Finding, edges []domain.ComponentEdge) error {
+	if job == nil || job.ProjectUUID == "" || job.BOMUUID == "" {
+		return fmt.Errorf("cannot finalize BOM without project and BOM identity")
+	}
+
+	componentIDs := make(map[string]struct{}, len(components))
+	for _, component := range components {
+		if component.ProjectUUID != job.ProjectUUID || component.BOMUUID != job.BOMUUID {
+			return fmt.Errorf("component %q is not owned by project %s and BOM %s", component.UUID, job.ProjectUUID, job.BOMUUID)
+		}
+		componentIDs[component.UUID] = struct{}{}
+	}
+	for _, finding := range findings {
+		if finding.ProjectUUID != job.ProjectUUID || finding.BOMUUID != job.BOMUUID {
+			return fmt.Errorf("finding %q is not owned by project %s and BOM %s", finding.UUID, job.ProjectUUID, job.BOMUUID)
+		}
+		if _, ok := componentIDs[finding.ComponentUUID]; !ok {
+			return fmt.Errorf("finding %q references component %q outside the finalized BOM", finding.UUID, finding.ComponentUUID)
+		}
+	}
+	for _, edge := range edges {
+		if edge.ProjectUUID != job.ProjectUUID || edge.BOMUUID != job.BOMUUID {
+			return fmt.Errorf("component edge is not owned by project %s and BOM %s", job.ProjectUUID, job.BOMUUID)
+		}
+	}
 	return nil
 }

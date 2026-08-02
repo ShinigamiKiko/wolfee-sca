@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -90,6 +91,17 @@ type nvdResp struct {
 					} `json:"cvssData"`
 				} `json:"cvssMetricV2"`
 			} `json:"metrics"`
+			Configurations []struct {
+				Nodes []struct {
+					CPEMatch []struct {
+						Vulnerable            bool   `json:"vulnerable"`
+						VersionStartIncluding string `json:"versionStartIncluding"`
+						VersionStartExcluding string `json:"versionStartExcluding"`
+						VersionEndIncluding   string `json:"versionEndIncluding"`
+						VersionEndExcluding   string `json:"versionEndExcluding"`
+					} `json:"cpeMatch"`
+				} `json:"nodes"`
+			} `json:"configurations"`
 		} `json:"cve"`
 	} `json:"vulnerabilities"`
 }
@@ -159,6 +171,30 @@ func fetchOneNVD(ctx context.Context, cveID string) *CVSSEntry {
 			break
 		}
 	}
+	for _, configuration := range cve.Configurations {
+		for _, node := range configuration.Nodes {
+			for _, match := range node.CPEMatch {
+				if !match.Vulnerable {
+					continue
+				}
+				lower := ""
+				if match.VersionStartIncluding != "" {
+					lower = ">=" + match.VersionStartIncluding
+				} else if match.VersionStartExcluding != "" {
+					lower = ">" + match.VersionStartExcluding
+				}
+				upper := ""
+				if match.VersionEndIncluding != "" {
+					upper = "<=" + match.VersionEndIncluding
+				} else if match.VersionEndExcluding != "" {
+					upper = "<" + match.VersionEndExcluding
+				}
+				if lower != "" || upper != "" {
+					entry.VersionRanges = append(entry.VersionRanges, strings.TrimSpace(lower+" "+upper))
+				}
+			}
+		}
+	}
 
 	return nvdCache.Set(cveID, entry)
 }
@@ -173,7 +209,7 @@ func FetchCVSS(ctx context.Context, cveIDs []string) map[string]*CVSSEntry {
 		cached := make(map[string]*CVSSEntry, len(cveIDs))
 		for _, id := range cveIDs {
 			if e, ok := idx[id]; ok && e != nil {
-				entry := &CVSSEntry{Description: e.Description}
+				entry := &CVSSEntry{Description: e.Description, VersionRanges: e.VersionRanges}
 				if e.CVSS3Score > 0 {
 					entry.CVSS3 = &CVSSData{
 						Score: e.CVSS3Score, Vector: e.CVSS3Vector,

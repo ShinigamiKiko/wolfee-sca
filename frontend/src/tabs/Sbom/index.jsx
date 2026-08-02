@@ -135,7 +135,7 @@ const SECTION_CFG = {
   unknown:    { accent:'var(--dim)',    label:'Unknown',    icon:'◇', desc:'Relation not resolved' },
 }
 
-function Section({ kind, items, scanDone, defaultOpen, onSelect }) {
+function Section({ kind, items, scanDone, defaultOpen, onSelect, onRemove }) {
   const [open, setOpen] = useState(defaultOpen)
   const cfg = SECTION_CFG[kind]
   const accent = cfg.accent
@@ -160,8 +160,8 @@ function Section({ kind, items, scanDone, defaultOpen, onSelect }) {
       </div>
       {open && (
         <div style={{borderTop:'1px solid var(--border)'}}>
-          <div style={{display:'grid',gridTemplateColumns:cols,gap:8,padding:'6px 18px',background:'var(--bg)',borderBottom:'1px solid var(--border)',fontSize:9,fontWeight:700,color:'var(--dim)',textTransform:'uppercase',letterSpacing:'.09em'}}>
-            <span>Package</span><span>Version</span><span>License</span><span>{scanDone?'CVEs':'Type'}</span><span>{scanDone?'Toxic':''}</span>
+          <div style={{display:'grid',gridTemplateColumns:`${cols} 28px`,gap:8,padding:'6px 18px',background:'var(--bg)',borderBottom:'1px solid var(--border)',fontSize:9,fontWeight:700,color:'var(--dim)',textTransform:'uppercase',letterSpacing:'.09em'}}>
+            <span>Package</span><span>Version</span><span>License</span><span>{scanDone?'CVEs':'Type'}</span><span>{scanDone?'Toxic':''}</span><span />
           </div>
           {items.map((item,i) => {
             const {c,sd} = item
@@ -171,7 +171,7 @@ function Section({ kind, items, scanDone, defaultOpen, onSelect }) {
             const li = licenseRisk(lic)
             const purlType = c.purl?.match(/^pkg:([^/]+)/)?.[1]?.toUpperCase()||'—'
             return (
-              <div key={i} onClick={()=>onSelect(item)} style={{display:'grid',gridTemplateColumns:cols,gap:8,padding:'10px 18px',borderBottom:i<items.length-1?'1px solid var(--border)':'none',cursor:'pointer',alignItems:'center',transition:'background .1s'}}
+              <div key={i} onClick={()=>onSelect(item)} style={{display:'grid',gridTemplateColumns:`${cols} 28px`,gap:8,padding:'10px 18px',borderBottom:i<items.length-1?'1px solid var(--border)':'none',cursor:'pointer',alignItems:'center',transition:'background .1s'}}
                 onMouseEnter={e=>e.currentTarget.style.background='var(--bg)'}
                 onMouseLeave={e=>e.currentTarget.style.background=''}
               >
@@ -185,7 +185,11 @@ function Section({ kind, items, scanDone, defaultOpen, onSelect }) {
                   ? <span style={{fontFamily:'var(--mono)',fontSize:11,fontWeight:700,color:cves>0?COL[topSev]||'var(--crit)':'var(--safe)'}}>{cves>0?`${cves} CVE`:'✓'}</span>
                   : <span style={{fontSize:10,fontWeight:600,color:'var(--sub)'}}>{purlType}</span>
                 }
-                {scanDone && <span style={{fontSize:12,fontWeight:700,color:sd?.toxic?.found?'var(--crit)':'var(--dim)'}}>{sd?.toxic?.found?'Toxic':'—'}</span>}
+                 {scanDone && <span style={{fontSize:12,fontWeight:700,color:sd?.toxic?.found?'var(--crit)':'var(--dim)'}}>{sd?.toxic?.found?'Toxic':'—'}</span>}
+                 <button type="button" title="Remove component from view" aria-label={`Remove ${c.name}`} onClick={e => {
+                   e.stopPropagation()
+                   if (confirm(`Remove component "${c.name}@${c.version || ''}" from this view?`)) onRemove?.(c)
+                 }} style={{width:24,height:24,border:'1px solid rgba(224,40,74,.25)',borderRadius:6,background:'transparent',color:'var(--crit)',cursor:'pointer'}}>×</button>
               </div>
             )
           })}
@@ -197,6 +201,8 @@ function Section({ kind, items, scanDone, defaultOpen, onSelect }) {
 
 function SbomView({ project: p, onBack }) {
   const [selected, setSelected] = useState(null)
+  const [query, setQuery] = useState('')
+  const [removed, setRemoved] = useState(() => new Set())
 
   const scanDone = p.st === 'scanned' && p.scanResults?.length > 0
 
@@ -215,7 +221,13 @@ function SbomView({ project: p, onBack }) {
       null
   }
 
-  const enriched = (p.components||[]).map(c => {
+  const componentKey = c => c['bom-ref'] || c._sbomRef || c.purl || `${c.name}@${c.version || ''}`
+  const normalizedQuery = query.trim().toLowerCase()
+  const enriched = (p.components||[]).filter(c => {
+    if (removed.has(componentKey(c))) return false
+    if (!normalizedQuery) return true
+    return [c.name, c.version, c.purl].some(value => String(value || '').toLowerCase().includes(normalizedQuery))
+  }).map(c => {
     const sd = findScan(c)
     return { c, sd, rel: sd?.rel || c._sbomRel || 'unknown' }
   })
@@ -272,14 +284,22 @@ function SbomView({ project: p, onBack }) {
         </div>
       )}
 
-      <Section kind="direct"     items={direct}     scanDone={scanDone} defaultOpen={true}  onSelect={setSelected}/>
-      <Section kind="transitive" items={transitive} scanDone={scanDone} defaultOpen={false} onSelect={setSelected}/>
-      <Section kind="unknown"    items={unknown}    scanDone={scanDone} defaultOpen={false} onSelect={setSelected}/>
+      <div style={{display:'flex',gap:8,alignItems:'center',marginBottom:12}}>
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search components..." aria-label="Search components"
+          style={{flex:1,height:34,padding:'0 12px',border:'1px solid var(--border)',borderRadius:8,fontSize:12,background:'var(--white)',color:'var(--text)'}} />
+        {query && <button className="btn btn-outline" onClick={() => setQuery('')}>Clear</button>}
+      </div>
+      <Section kind="direct" items={direct} scanDone={scanDone} defaultOpen={true} onSelect={setSelected}
+        onRemove={c => setRemoved(prev => new Set([...prev, componentKey(c)]))}/>
+      <Section kind="transitive" items={transitive} scanDone={scanDone} defaultOpen={false} onSelect={setSelected}
+        onRemove={c => setRemoved(prev => new Set([...prev, componentKey(c)]))}/>
+      <Section kind="unknown" items={unknown} scanDone={scanDone} defaultOpen={false} onSelect={setSelected}
+        onRemove={c => setRemoved(prev => new Set([...prev, componentKey(c)]))}/>
     </div>
   )
 }
 
-export default function SbomTab({ project: p, onDeleteScan, onImport }) {
+export default function SbomTab({ project: p, onDeleteScan, onImport, onLoadHistory, historyLoading }) {
   const [openScanIdx, setOpenScanIdx] = useState(null)
   const fileRef = useRef(null)
 
@@ -301,8 +321,11 @@ export default function SbomTab({ project: p, onDeleteScan, onImport }) {
 
   if (!p.components?.length && !scans.length) return (
     <div>
-      <div style={{display:'flex',gap:8,alignItems:'center',marginBottom:14,flexWrap:'wrap'}}>
-        {ImportButton}
+      <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',marginBottom:14,flexWrap:'wrap'}}>
+        <div>{ImportButton}</div>
+        <button className="btn btn-outline" onClick={onLoadHistory} disabled={historyLoading}>
+          {historyLoading ? 'Loading history…' : 'View scan history'}
+        </button>
       </div>
       <div style={{padding:'60px',textAlign:'center',fontSize:12,color:'var(--dim)',background:'var(--white)',border:'1px solid var(--border)',borderRadius:'var(--r2)'}}>
         No SBOM yet — click <b>↑ Import SBOM</b> to upload a CycloneDX or SPDX JSON
@@ -337,6 +360,11 @@ export default function SbomTab({ project: p, onDeleteScan, onImport }) {
 
   return (
     <div>
+      <div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}>
+        <button className="btn btn-outline" onClick={onLoadHistory} disabled={historyLoading}>
+          {historyLoading ? 'Loading history…' : 'View scan history'}
+        </button>
+      </div>
       {scans.length > 0 && (() => {
         const latest      = scans[scans.length - 1]
         const latestComps = latest.components || []

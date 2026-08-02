@@ -1,4 +1,5 @@
-import { BG, COL, hasToxicDesc, hasVisDesc, matches } from './helpers'
+import { BG, COL } from './helpers'
+import { useState } from 'react'
 
 function SevBadge({ sev }) {
   if (!sev) return <span style={{ color:'var(--dim)', fontSize:11 }}>—</span>
@@ -15,16 +16,16 @@ function ReachBadge({ reach }) {
   return <span style={{ fontSize:9, fontWeight:700, padding:'2px 7px', borderRadius:4, background:cfg.bg, color:cfg.color, border:`1px solid ${cfg.border}`, whiteSpace:'nowrap' }}>{cfg.label}</span>
 }
 
-function NodeRow({ node, depth, open, onToggle, onVulnClick }) {
+export function NodeRow({ node, depth, open, onToggle, onVulnClick }) {
   const hasKids = (node.children || []).length > 0
-  const toxicChild = !node.toxic && hasToxicDesc(node)
+  const toxicChild = !node.toxic && node.hasToxicDescendant
   const isRoot = depth === 0
   const fontSize = isRoot ? 18 : 14
   const fontWeight = isRoot ? 800 : 600
 
   return (
     <div
-      style={{display:'grid',gridTemplateColumns:'1fr 90px 120px 90px 60px',gap:8,alignItems:'center',padding:'10px 16px',borderBottom:'1px solid var(--border)',transition:'background .1s',userSelect:'none'}}
+      style={{display:'grid',gridTemplateColumns:'1fr 90px 120px 90px 60px',gap:8,alignItems:'center',height:68,padding:'10px 16px',borderBottom:'1px solid var(--border)',transition:'background .1s',userSelect:'none',overflow:'hidden'}}
       onMouseEnter={e=>e.currentTarget.style.background='var(--hover)'}
       onMouseLeave={e=>e.currentTarget.style.background=''}
     >
@@ -76,28 +77,23 @@ function NodeRow({ node, depth, open, onToggle, onVulnClick }) {
   )
 }
 
-export default function TreeNodes({ nodes, depth = 0, q, mode, openMap, onToggle, onVulnClick, visited }) {
-  const seen = visited || new Set()
-  if (depth > 40) return null
+export function VirtualTreeNodes({ rows, onToggle, onVulnClick }) {
+  const [scrollTop, setScrollTop] = useState(0)
+  const rowHeight = 68
+  const viewportHeight = 640
+  const overscan = 8
+  const start = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan)
+  const end = Math.min(rows.length, Math.ceil((scrollTop + viewportHeight) / rowHeight) + overscan)
 
-  return (nodes || []).map((node, i) => {
-    const vis = matches(node, q, mode)
-    const hasVD = hasVisDesc(node, q, mode)
-    if (!vis && !hasVD) return null
-
-    const nodeKey = node.id || node.name
-    if (seen.has(nodeKey)) return null
-    const nextSeen = new Set(seen)
-    nextSeen.add(nodeKey)
-
-    const isOpen = !!openMap[node.id]
-    return (
-      <div key={node.id || `${node.name}-${i}`}>
-        <NodeRow node={node} depth={depth} open={isOpen} onToggle={onToggle} onVulnClick={onVulnClick} />
-        {isOpen && (node.children || []).length > 0 && (
-          <TreeNodes nodes={node.children} depth={depth + 1} q={q} mode={mode} openMap={openMap} onToggle={onToggle} onVulnClick={onVulnClick} visited={nextSeen} />
-        )}
+  return (
+    <div className="deps-virtual-viewport" onScroll={e => setScrollTop(e.currentTarget.scrollTop)}>
+      <div style={{ height: rows.length * rowHeight, position: 'relative' }}>
+        {rows.slice(start, end).map((row, offset) => (
+          <div key={row.node.id} style={{ position: 'absolute', top: (start + offset) * rowHeight, left: 0, right: 0 }}>
+            <NodeRow node={row.node} depth={row.depth} open={row.open} onToggle={onToggle} onVulnClick={onVulnClick} />
+          </div>
+        ))}
       </div>
-    )
-  })
+    </div>
+  )
 }

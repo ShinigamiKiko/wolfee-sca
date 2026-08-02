@@ -24,19 +24,23 @@ type Dependency struct {
 }
 
 type Vuln struct {
-	ID          string   `json:"id"`
-	Summary     string   `json:"summary"`
-	Details     string   `json:"details"`
-	Published   string   `json:"published"`
-	Severity    string   `json:"severity"`
-	Fix         string   `json:"fix"`
-	Aliases     []string `json:"aliases"`
-	Refs        []string `json:"refs"`
-	CVE         string   `json:"cve"`
-	Functions   []string `json:"functions,omitempty"`
-	CVSSScore   float64  `json:"cvssScore,omitempty"`
-	CVSSVector  string   `json:"cvssVector,omitempty"`
-	CVSSVersion string   `json:"cvssVersion,omitempty"`
+	ID           string   `json:"id"`
+	Summary      string   `json:"summary"`
+	Details      string   `json:"details"`
+	Published    string   `json:"published"`
+	Severity     string   `json:"severity"`
+	Fix          string   `json:"fix"`
+	FixedVersion string   `json:"-"`
+	Aliases      []string `json:"aliases"`
+	Refs         []string `json:"refs"`
+	CVE          string   `json:"cve"`
+	Functions    []string `json:"functions,omitempty"`
+	CVSSScore    float64  `json:"cvssScore,omitempty"`
+	CVSSVector   string   `json:"cvssVector,omitempty"`
+	CVSSVersion  string   `json:"cvssVersion,omitempty"`
+	// Version metadata is internal scanner evidence and is not exposed in the API.
+	VersionRanges    []string `json:"-"`
+	AffectedVersions []string `json:"-"`
 }
 
 type ToxicResult struct {
@@ -71,9 +75,10 @@ type EPSSScore struct {
 }
 
 type CVSSEntry struct {
-	CVSS3       *CVSSData `json:"cvss3"`
-	CVSS2       *CVSSData `json:"cvss2"`
-	Description string    `json:"description"`
+	CVSS3         *CVSSData `json:"cvss3"`
+	CVSS2         *CVSSData `json:"cvss2"`
+	Description   string    `json:"description"`
+	VersionRanges []string  `json:"-"`
 }
 
 type CVSSData struct {
