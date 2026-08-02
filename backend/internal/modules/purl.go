@@ -31,6 +31,10 @@ func BuildPURL(d Dependency) string {
 		return fmt.Sprintf("pkg:nuget/%s@%s", name, ver)
 	case "PACKAGIST":
 		return fmt.Sprintf("pkg:composer/%s@%s", name, ver)
+	case "RUBYGEMS":
+		return fmt.Sprintf("pkg:gem/%s@%s", name, ver)
+	case "SWIFT":
+		return fmt.Sprintf("pkg:swift/%s@%s", name, ver)
 	}
 	return ""
 }

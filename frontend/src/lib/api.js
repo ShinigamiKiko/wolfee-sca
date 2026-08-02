@@ -165,6 +165,18 @@ export async function fetchComponents(projectUuid, signal, branch) {
   return res.json()
 }
 
+// The dependency graph lives in its own table, not on the component records —
+// without it the Deps tab can only show a flat list of direct packages.
+export async function fetchComponentEdges(projectUuid, signal, branch) {
+	const res = await fetch(withBranch(`/api/v1/component/edges/${encodeURIComponent(projectUuid)}`, branch), { signal })
+  if (!res.ok) {
+    console.warn(`[wolfee] component edges unavailable: HTTP ${res.status}`)
+    return []
+  }
+  const edges = await res.json()
+  return Array.isArray(edges) ? edges : []
+}
+
 export async function fetchFindingsByBOM(bomUuid, signal) {
   if (!bomUuid) return []
   const res = await fetch(

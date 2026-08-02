@@ -24,7 +24,7 @@ WORKDIR /app
 # ── Download vulnerability data ───────────────────────────────
 RUN mkdir -p /data/osv/npm /data/osv/pypi /data/osv/maven \
              /data/osv/go  /data/osv/cargo /data/osv/nuget \
-             /data/osv/rubygems /data/poc
+             /data/osv/rubygems /data/osv/packagist /data/poc
 
 # KEV
 RUN wget -q $WGET_OPTS -O /data/kev.json \
@@ -81,7 +81,7 @@ RUN set -eux; \
       return $rc; \
     }; \
     run_batch npm:npm pypi:PyPI maven:Maven go:Go; \
-    run_batch cargo:crates.io nuget:NuGet rubygems:RubyGems
+    run_batch cargo:crates.io nuget:NuGet rubygems:RubyGems packagist:Packagist
 
 # PoC-in-GitHub index (year index files only, not per-CVE JSONs — those fetched at scan time)
 RUN for YEAR in $(seq 2015 $(date +%Y)); do \

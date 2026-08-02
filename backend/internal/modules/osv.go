@@ -3,7 +3,6 @@ package modules
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 )
@@ -81,6 +80,7 @@ func QueryBatch(ctx context.Context, pkgs []OSVPackageInput) ([][]Vuln, error) {
 	}
 
 	out := make([][]Vuln, len(pkgs))
+	missing := make([]int, 0, len(pkgs))
 
 	idx := getOSVIndex()
 	if len(idx) > 0 {
@@ -88,41 +88,45 @@ func QueryBatch(ctx context.Context, pkgs []OSVPackageInput) ([][]Vuln, error) {
 		for i, p := range pkgs {
 			res := searchLocalOSV(p.Eco, p.Name, p.Ver)
 			if len(res) == 0 {
+				// A local index can exist for one ecosystem while another
+				// (for example Packagist) is absent. Keep misses for the
+				// online fallback instead of returning early for the batch.
+				missing = append(missing, i)
 				continue
 			}
 			out[i] = make([]Vuln, len(res))
 			for j, v := range res {
-				out[i][j] = toVuln(v)
+				out[i][j] = toVulnForPackage(v, p.Name)
 			}
 			matched++
 		}
-		fmt.Printf("[OSV-local] scanned %d pkgs, %d had matches\n", len(pkgs), matched)
-		return out, nil
+		fmt.Printf("[OSV-local] scanned %d pkgs, %d had matches, %d unresolved\n", len(pkgs), matched, len(missing))
+	} else {
+		for i := range pkgs {
+			missing = append(missing, i)
+		}
 	}
 
+	if len(missing) == 0 {
+		return out, nil
+	}
 	if !onlineOSVEnabled() {
-		fmt.Printf("[OSV] online disabled by WOLFEE_ONLINE_OSV_DEPS, skipping API fallback for %d pkgs\n", len(pkgs))
+		fmt.Printf("[OSV] online disabled by WOLFEE_ONLINE_OSV_DEPS, skipping API fallback for %d pkgs\n", len(missing))
 		return out, nil
 	}
-	dataDir := os.Getenv("WOLFEE_DATA_DIR")
-	if dataDir == "" {
-		dataDir = "/data"
-	}
-	if _, err := os.Stat(dataDir + "/osv"); err == nil {
-		return out, nil
-	}
-	fmt.Printf("[OSV] no local data, using API for %d pkgs\n", len(pkgs))
+	fmt.Printf("[OSV] using API for %d unresolved pkgs\n", len(missing))
 	const chunkSize = 500
-	for start := 0; start < len(pkgs); start += chunkSize {
+	for start := 0; start < len(missing); start += chunkSize {
 		end := start + chunkSize
-		if end > len(pkgs) {
-			end = len(pkgs)
+		if end > len(missing) {
+			end = len(missing)
 		}
-		chunk := pkgs[start:end]
+		indices := missing[start:end]
 
 		ctx2, cancel := context.WithTimeout(ctx, 30*time.Second)
-		queries := make([]osvQuery, len(chunk))
-		for i, p := range chunk {
+		queries := make([]osvQuery, len(indices))
+		for i, index := range indices {
+			p := pkgs[index]
 			queries[i] = osvQuery{Package: osvPackage{Name: p.Name, Ecosystem: p.Eco}}
 			if p.Ver != "" {
 				queries[i].Version = p.Ver
@@ -136,12 +140,13 @@ func QueryBatch(ctx context.Context, pkgs []OSVPackageInput) ([][]Vuln, error) {
 		}
 		cancel()
 		for i, result := range resp.Results {
-			if start+i >= len(out) {
+			if i >= len(indices) {
 				break
 			}
-			out[start+i] = make([]Vuln, len(result.Vulns))
+			index := indices[i]
+			out[index] = make([]Vuln, len(result.Vulns))
 			for j, v := range result.Vulns {
-				out[start+i][j] = toVuln(v)
+				out[index][j] = toVulnForPackage(v, pkgs[index].Name)
 			}
 		}
 	}
@@ -177,15 +182,11 @@ func FetchOSVVulnByIDOrAlias(ctx context.Context, id string) *Vuln {
 				return &v2
 			}
 		}
-		fmt.Printf("[osv-local] miss for %s\n", id)
-		return nil
+		fmt.Printf("[osv-local] miss for %s, trying online lookup\n", id)
 	}
 
 	if !onlineOSVEnabled() {
 		fmt.Printf("[osv] online disabled by WOLFEE_ONLINE_OSV_DEPS, skipping lookup for %s\n", id)
-		return nil
-	}
-	if _, statErr := os.Stat(os.Getenv("WOLFEE_DATA_DIR") + "/osv"); statErr == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

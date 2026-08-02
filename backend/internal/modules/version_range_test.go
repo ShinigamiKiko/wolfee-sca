@@ -63,3 +63,16 @@ func TestFilterVulnsForVersion(t *testing.T) {
 		t.Fatalf("unexpected filtered vulnerabilities: %+v", got)
 	}
 }
+
+func TestFilterVulnsForVersion_KeepsAllWhenVersionUnparseable(t *testing.T) {
+	vulns := []Vuln{
+		{ID: "OSV-range", VersionRanges: []string{"<1.12"}},
+		{ID: "OSV-exact", AffectedVersions: []string{"1.11.99.2"}},
+	}
+	for _, version := range []string{"1.11.99.2", "dev-master"} {
+		got := FilterVulnsForVersion(vulns, version)
+		if len(got) != len(vulns) {
+			t.Errorf("version %q: kept %d of %d vulnerabilities, want all", version, len(got), len(vulns))
+		}
+	}
+}

@@ -13,11 +13,6 @@ import (
 )
 
 func (h *Handler) handleFindingsByProject(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, r, 405, "GET required")
-		return
-	}
-
 	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/finding/project/")
 	parts := strings.SplitN(rest, "/", 2)
 	projectID := parts[0]
@@ -31,6 +26,25 @@ func (h *Handler) handleFindingsByProject(w http.ResponseWriter, r *http.Request
 		return
 	}
 	projectID = resolveProjectID(h, r, projectID)
+
+	// VEX import: POST /api/v1/finding/project/{id}/import (CycloneDX VEX body).
+	if r.Method == http.MethodPost && subpath == "import" {
+		if !h.require(w, r, auth.VulnerabilityAnalysis) {
+			return
+		}
+		findings, err := h.svc.GetFindingsForBranch(r.Context(), projectID, requestedBranch(r))
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		h.importCycloneDXVEX(w, r, projectID, findings)
+		return
+	}
+
+	if r.Method != http.MethodGet {
+		writeError(w, r, 405, "GET or POST required")
+		return
+	}
 
 	findings, err := h.svc.GetFindingsForBranch(r.Context(), projectID, requestedBranch(r))
 	if err != nil {

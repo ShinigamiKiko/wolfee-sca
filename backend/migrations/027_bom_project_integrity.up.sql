@@ -14,6 +14,9 @@ ALTER TABLE findings
     REFERENCES boms (project_uuid, uuid)
     ON DELETE CASCADE;
 
+ALTER TABLE components
+    ADD CONSTRAINT components_project_uuid_uuid_key UNIQUE (project_uuid, uuid);
+
 ALTER TABLE findings
     ADD CONSTRAINT findings_component_project_fk
     FOREIGN KEY (project_uuid, component_uuid)

@@ -140,6 +140,8 @@ var EcosystemDir = map[string]string{
 	"nuget":     "nuget",
 	"gem":       "rubygems",
 	"rubygems":  "rubygems",
+	"composer":  "packagist",
+	"packagist": "packagist",
 }
 
 func NormalizeEco(eco string) string {

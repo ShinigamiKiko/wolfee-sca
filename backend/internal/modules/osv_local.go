@@ -148,15 +148,36 @@ func searchLocalOSV(eco, name, version string) []osvVuln {
 	}
 	var matched []osvVuln
 	for _, v := range vulns {
-		if osvAffectsVersion(v, normVer) {
+		if osvAffectsVersion(v, name, normVer) {
 			matched = append(matched, v)
 		}
 	}
 	return matched
 }
 
-func osvAffectsVersion(v osvVuln, version string) bool {
+// affectedForPackage narrows an advisory to the entries describing pkg. One OSV
+// record routinely carries ranges for a dozen siblings — GHSA-38cx-cq6f-5755
+// lists symfony/http-client 5.4.0–5.4.53 next to symfony/http-foundation
+// 6.4.0–6.4.41 — so evaluating every entry marks a package vulnerable because a
+// *different* package in the same advisory is. An empty pkg keeps the old
+// unscoped behaviour for callers that look a record up by ID.
+func affectedForPackage(v osvVuln, pkg string) []osvAffected {
+	want := strings.ToLower(strings.TrimSpace(pkg))
+	if want == "" {
+		return v.Affected
+	}
+	scoped := make([]osvAffected, 0, len(v.Affected))
 	for _, aff := range v.Affected {
+		name := strings.ToLower(strings.TrimSpace(aff.Package.Name))
+		if name == "" || name == want {
+			scoped = append(scoped, aff)
+		}
+	}
+	return scoped
+}
+
+func osvAffectsVersion(v osvVuln, pkg, version string) bool {
+	for _, aff := range affectedForPackage(v, pkg) {
 		for _, ver := range aff.Versions {
 			if versionsEqual(version, ver) {
 				return true
@@ -358,8 +379,8 @@ func CalcCVSSv3(vec string) (float64, string) {
 	return base, sev
 }
 
-func getFixed(v osvVuln) string {
-	for _, a := range v.Affected {
+func getFixed(v osvVuln, pkg string) string {
+	for _, a := range affectedForPackage(v, pkg) {
 		for _, r := range a.Ranges {
 			for _, e := range r.Events {
 				if e.Fixed != "" {
@@ -380,7 +401,15 @@ func firstCVE(id string, aliases []string) string {
 	return ""
 }
 
+// toVuln converts a record without package context — the version ranges it
+// carries are the union across every package the advisory mentions. Prefer
+// toVulnForPackage whenever the package being scanned is known, otherwise the
+// reported fix version and ranges can belong to a sibling package.
 func toVuln(v osvVuln) Vuln {
+	return toVulnForPackage(v, "")
+}
+
+func toVulnForPackage(v osvVuln, pkg string) Vuln {
 	r := make([]string, len(v.References))
 	for i, ref := range v.References {
 		r[i] = ref.URL
@@ -415,7 +444,7 @@ func toVuln(v osvVuln) Vuln {
 	}
 
 	var ranges, affected []string
-	for _, aff := range v.Affected {
+	for _, aff := range affectedForPackage(v, pkg) {
 		affected = append(affected, aff.Versions...)
 		for _, r := range aff.Ranges {
 			introduced := "0"
@@ -443,8 +472,8 @@ func toVuln(v osvVuln) Vuln {
 		Details:          v.Details,
 		Published:        v.Published,
 		Severity:         parseSev(v),
-		Fix:              getFixed(v),
-		FixedVersion:     getFixed(v),
+		Fix:              getFixed(v, pkg),
+		FixedVersion:     getFixed(v, pkg),
 		Aliases:          v.Aliases,
 		Refs:             r,
 		CVE:              firstCVE(v.ID, v.Aliases),

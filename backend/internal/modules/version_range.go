@@ -186,6 +186,14 @@ func FilterVulnsForVersion(vulns []Vuln, version string) []Vuln {
 	if strings.TrimSpace(version) == "" {
 		return vulns
 	}
+	// Four-segment releases (1.11.99.2) and registry-specific strings like
+	// dev-master never parse, so every range comparison below would answer
+	// "no match" and drop findings the source already version-matched. Unknown
+	// versions keep everything — the source's own filtering is the better
+	// evidence than our failure to parse.
+	if _, ok := parsePackageVersion(version); !ok {
+		return vulns
+	}
 	out := make([]Vuln, 0, len(vulns))
 	for _, vuln := range vulns {
 		if len(vuln.VersionRanges) == 0 && len(vuln.AffectedVersions) == 0 {

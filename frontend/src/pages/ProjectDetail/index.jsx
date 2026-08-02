@@ -11,6 +11,7 @@ import {
   rescanBom,
   waitForBomProcessing,
   fetchComponents,
+  fetchComponentEdges,
   fetchFindings,
   fetchComponentsByBOM,
   fetchFindingsByBOM,
@@ -101,17 +102,20 @@ export default function ProjectDetail({ store, pid, onBack }) {
 			let branch = selectedBranch
 			let components
 			let findings
+			let edges
 			try {
-				[components, findings] = await Promise.all([
+				[components, findings, edges] = await Promise.all([
 					fetchComponents(apiId, undefined, branch),
 					fetchFindings(apiId, undefined, branch),
+					fetchComponentEdges(apiId, undefined, branch),
 				])
 			} catch (e) {
 				if (e?.status !== 404 || branch === 'main') throw e
 				branch = 'main'
-				[components, findings] = await Promise.all([
+				[components, findings, edges] = await Promise.all([
 					fetchComponents(apiId, undefined, branch),
 					fetchFindings(apiId, undefined, branch),
+					fetchComponentEdges(apiId, undefined, branch),
 				])
 				if (!cancelled) {
 					setSelectedBranch('main')
@@ -123,7 +127,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
 		if (!components?.length && !findings?.length) return
         saveFindingsResults(pid, findings || [], components || [], {
           createNewScan: true,
-          sbom: sbomFromComponents(components) || undefined,
+          sbom: sbomFromComponents(components, edges) || undefined,
         })
       } catch {
         // A missing branch falls back to main above; other load failures stay silent
@@ -193,10 +197,12 @@ export default function ProjectDetail({ store, pid, onBack }) {
 			fetchComponents(apiId, ctrl.signal, selectedBranch),
 			fetchFindings(apiId, ctrl.signal, selectedBranch),
           ])
+      const edges = await fetchComponentEdges(apiId, ctrl.signal, selectedBranch)
 
       saveFindingsResults(pid, findings || [], components || [], {
         createNewScan: true,
         bomUUID,
+        sbom: sbomFromComponents(components, edges) || undefined,
       })
       setScanStatus('')
 

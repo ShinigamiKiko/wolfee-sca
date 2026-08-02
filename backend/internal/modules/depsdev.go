@@ -43,6 +43,9 @@ func depGraphKey(system, pkg, version string) string {
 	return system + ":" + pkg + "@" + version
 }
 
+// SupportedSystems maps a parsed purl system to its OSV ecosystem name. Every
+// system parsePurl can produce belongs here — an entry missing from this map
+// means QueryBatch asks OSV with an empty ecosystem and silently finds nothing.
 var SupportedSystems = map[string]string{
 	"NPM":       "npm",
 	"GO":        "Go",
@@ -51,6 +54,8 @@ var SupportedSystems = map[string]string{
 	"MAVEN":     "Maven",
 	"NUGET":     "NuGet",
 	"PACKAGIST": "Packagist",
+	"RUBYGEMS":  "RubyGems",
+	"SWIFT":     "SwiftURL",
 }
 
 type depsDevVersionKey struct {
@@ -130,6 +135,14 @@ func ResolveVersion(ctx context.Context, system, pkg, version string) (string, P
 	encVer := url.PathEscape(resolvedVer)
 	var det depsDevVersionDetail
 	if err := fetchJSON(ctx, fmt.Sprintf("%s/systems/%s/packages/%s/versions/%s", depsDevBase, sys, enc, encVer), &det); err != nil {
+		// deps.dev only indexes npm, Go, Maven, PyPI, Cargo and NuGet, and it
+		// knows nothing about private registries. When the SBOM already pinned
+		// a version a miss here costs metadata, not the scan — failing would
+		// drop the component before OSV ever sees it.
+		if strings.TrimSpace(version) != "" {
+			fmt.Printf("[deps.dev] no version detail for %s/%s@%s (%v) — using the SBOM version\n", sys, pkg, resolvedVer, err)
+			return resolvedVer, PackageInfo{}, nil
+		}
 		return "", PackageInfo{}, fmt.Errorf("deps.dev version detail: %w", err)
 	}
 
