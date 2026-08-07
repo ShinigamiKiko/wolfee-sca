@@ -134,7 +134,7 @@ func TestProjectGovernanceEnforcesTeamCapabilityCeiling(t *testing.T) {
 	if err := stores.Teams.SetPermissions(context.Background(), teamID, []string{string(auth.ViewPortfolio)}); err != nil {
 		t.Fatalf("set permissions: %v", err)
 	}
-	_, err = svc.UpdateProjectGovernance(governanceAdminPrincipal(teamID), project.UUID, nil, []domain.ProjectTeamGrant{{
+	_, err = svc.UpdateProjectGovernance(governanceAdminPrincipal(teamID), project.UUID, nil, nil, []domain.ProjectTeamGrant{{
 		TeamID: teamID, Permissions: []domain.ProjectPermission{domain.ProjectBrowse, domain.ProjectScan},
 	}})
 	var appErr AppError
@@ -144,7 +144,7 @@ func TestProjectGovernanceEnforcesTeamCapabilityCeiling(t *testing.T) {
 	if err := stores.Teams.SetPermissions(context.Background(), teamID, []string{string(auth.ViewPortfolio), string(auth.BOMUpload)}); err != nil {
 		t.Fatalf("expand permissions: %v", err)
 	}
-	out, err := svc.UpdateProjectGovernance(governanceAdminPrincipal(teamID), project.UUID, nil, []domain.ProjectTeamGrant{{
+	out, err := svc.UpdateProjectGovernance(governanceAdminPrincipal(teamID), project.UUID, nil, nil, []domain.ProjectTeamGrant{{
 		TeamID: teamID, Permissions: []domain.ProjectPermission{domain.ProjectBrowse, domain.ProjectScan},
 	}})
 	if err != nil {
@@ -187,7 +187,7 @@ func TestProjectGovernanceReportsBranchImpactAndAudit(t *testing.T) {
 		t.Fatalf("save job: %v", err)
 	}
 	days := 5
-	out, err := svc.UpdateProjectGovernance(governanceAdminPrincipal(teamID), project.UUID, &days, []domain.ProjectTeamGrant{{
+	out, err := svc.UpdateProjectGovernance(governanceAdminPrincipal(teamID), project.UUID, &days, nil, []domain.ProjectTeamGrant{{
 		TeamID: teamID, Permissions: domain.AllProjectPermissions(),
 	}})
 	if err != nil {

@@ -29,6 +29,7 @@ type CleanupSummary struct {
 
 type ProjectGovernance struct {
 	BranchRetentionDays *int                       `json:"branchRetentionDays"`
+	RescanIntervalHours *int                       `json:"rescanIntervalHours"`
 	Permissions         []domain.ProjectPermission `json:"permissions"`
 	Grants              []domain.ProjectTeamGrant  `json:"grants"`
 	Teams               []TeamDTO                  `json:"teams"`
@@ -45,6 +46,18 @@ func validRetention(days *int) bool {
 	}
 	for _, value := range []int{1, 5, 15, 30} {
 		if *days == value {
+			return true
+		}
+	}
+	return false
+}
+
+func validRescanInterval(hours *int) bool {
+	if hours == nil {
+		return true
+	}
+	for _, value := range []int{5, 12, 24, 120, 360, 720} {
+		if *hours == value {
 			return true
 		}
 	}
@@ -163,8 +176,8 @@ func (s *Service) buildProjectGovernance(ctx context.Context, project domain.Pro
 		return ProjectGovernance{}, err
 	}
 	return ProjectGovernance{
-		BranchRetentionDays: project.BranchRetentionDays,
-		Permissions:         domain.AllProjectPermissions(), Grants: grants, Teams: teams,
+		BranchRetentionDays: project.BranchRetentionDays, RescanIntervalHours: project.RescanIntervalHours,
+		Permissions: domain.AllProjectPermissions(), Grants: grants, Teams: teams,
 		Branches: branches, Cleanup: cleanup, UpdatedAt: project.GovernanceUpdatedAt,
 		UpdatedBy: project.GovernanceUpdatedBy, Revision: project.GovernanceRevision,
 	}, nil
@@ -181,12 +194,15 @@ func (s *Service) GetProjectGovernance(ctx context.Context, projectUUID string) 
 	return s.buildProjectGovernance(ctx, *project)
 }
 
-func (s *Service) UpdateProjectGovernance(ctx context.Context, projectUUID string, retention *int, grants []domain.ProjectTeamGrant) (ProjectGovernance, error) {
+func (s *Service) UpdateProjectGovernance(ctx context.Context, projectUUID string, retention, rescanIntervalHours *int, grants []domain.ProjectTeamGrant) (ProjectGovernance, error) {
 	if err := s.checkProjectPermission(ctx, projectUUID, domain.ProjectAdmin); err != nil {
 		return ProjectGovernance{}, err
 	}
 	if !validRetention(retention) {
 		return ProjectGovernance{}, ErrBadRequest("branchRetentionDays must be null, 1, 5, 15, or 30")
+	}
+	if !validRescanInterval(rescanIntervalHours) {
+		return ProjectGovernance{}, ErrBadRequest("rescanIntervalHours must be null, 5, 12, 24, 120, 360, or 720")
 	}
 	seen := map[int64]bool{}
 	for _, grant := range grants {
@@ -217,6 +233,7 @@ func (s *Service) UpdateProjectGovernance(ctx context.Context, projectUUID strin
 		return ProjectGovernance{}, ErrNotFound("project not found")
 	}
 	project.BranchRetentionDays = retention
+	project.RescanIntervalHours = rescanIntervalHours
 	now := time.Now().UTC()
 	project.GovernanceUpdatedAt = &now
 	project.GovernanceRevision++

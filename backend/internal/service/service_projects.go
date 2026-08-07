@@ -161,6 +161,10 @@ func (s *Service) UpdateProject(ctx context.Context, p domain.Project) (domain.P
 		p.Slug = existing.Slug
 	}
 	p.CreatedAt = existing.CreatedAt
+	p.RescanIntervalHours = existing.RescanIntervalHours
+	p.GovernanceUpdatedAt = existing.GovernanceUpdatedAt
+	p.GovernanceUpdatedBy = existing.GovernanceUpdatedBy
+	p.GovernanceRevision = existing.GovernanceRevision
 	if err := s.stores.Projects.Update(ctx, p); err != nil {
 		return domain.Project{}, err
 	}

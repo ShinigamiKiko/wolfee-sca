@@ -153,6 +153,39 @@
   line-height: 1.45;
 }
 
+.rescan-control {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(220px, 1fr);
+  align-items: start;
+  gap: 8px 18px;
+}
+
+.rescan-control label {
+  color: var(--sub);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.rescan-control select {
+  min-height: 36px;
+  border: 1px solid var(--border2);
+  border-radius: var(--r-md, 8px);
+  background: var(--white);
+  color: var(--text);
+  font: 600 13px/1.2 var(--font, sans-serif);
+  padding: 0 12px;
+}
+
+.rescan-note {
+  grid-column: 1 / -1;
+  margin: 3px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .project-access-tools {
   display: flex;
   align-items: flex-end;
@@ -245,6 +278,8 @@
   .project-settings__actions { width: 100%; justify-content: flex-start; }
   .retention-control { grid-template-columns: 1fr; }
   .retention-preview { grid-column: 1; grid-row: auto; }
+  .rescan-control { grid-template-columns: 1fr; }
+  .rescan-note { grid-column: 1; }
   .project-access-tools { align-items: stretch; flex-direction: column; }
   .project-permission-grid { grid-template-columns: 1fr; }
   .branch-policy-row { align-items: stretch; flex-direction: column; }

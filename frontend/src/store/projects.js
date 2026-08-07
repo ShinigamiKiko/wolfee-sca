@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   fetchTriage, addTriage, removeTriage,
   deleteBom,
+  fetchImportSummary,
 } from '../lib/api'
 import {
   apiToLocal,
@@ -26,35 +27,32 @@ export function useProjects() {
 
   const addProject = useCallback((name, onCreated) => {
     const normalizedName = name.trim()
-    let createdProject = null
-    let placeholderId = null
+    const existing = projectsRef.current
+    if (existing.some(p => (p.name || '').trim().toLowerCase() === normalizedName.toLowerCase())) return null
 
-    setProjects(prev => {
-      const exists = prev.some(p => (p.name || '').trim().toLowerCase() === normalizedName.toLowerCase())
-      if (exists) return prev
-      const slug = slugify(normalizedName)
-      const placeholder = makeLocal(slug, normalizedName)
-      const id = uniqueSlug(slug, prev)
-      createdProject = { ...placeholder, id }
-      placeholderId = id
-      return [...prev, createdProject]
+    const slug = slugify(normalizedName)
+    const id = uniqueSlug(slug, existing)
+    const createdProject = { ...makeLocal(id, normalizedName), id }
+    setProjects(prev => prev.some(p => p.id === id) ? prev : [...prev, createdProject])
+
+    fetch('/api/v1/project', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: normalizedName, classifier: 'APPLICATION' }),
     })
-
-    if (placeholderId) {
-      const id = placeholderId
-      fetch('/api/v1/project', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: normalizedName, classifier: 'APPLICATION' }),
+      .then(r => r.ok ? r.json() : null)
+      .then(created => {
+        if (!created) {
+          setProjects(cur => cur.filter(p => p.id !== id))
+          return
+        }
+        setProjects(cur => cur.map(p2 => (p2.id === id ? { ...p2, ...apiToLocal(created), id: p2.id } : p2)))
+        onCreated?.({ ...apiToLocal(created), id })
       })
-        .then(r => r.ok ? r.json() : null)
-        .then(created => {
-          if (!created) return
-           setProjects(cur => cur.map(p2 => (p2.id === id ? { ...p2, ...apiToLocal(created), id: p2.id } : p2)))
-           onCreated?.({ ...apiToLocal(created), id })
-        })
-        .catch(err => console.error('[store] addProject failed:', err))
-    }
+      .catch(err => {
+        console.error('[store] addProject failed:', err)
+        setProjects(cur => cur.filter(p => p.id !== id))
+      })
 
     return createdProject
   }, [])
@@ -294,11 +292,26 @@ export function useProjects() {
         const locals = (list || [])
           .map(apiToLocal)
           .filter(p => !deletedUUIDsRef.current.has(p._uuid))
-        setProjects(locals)
+        const hydrated = await Promise.all(locals.map(async p => {
+          const summary = await fetchImportSummary(p._uuid).catch(() => null)
+          if (!summary || summary.available === false) return p
+          return {
+            ...p,
+            pkgs: summary.totalComponents ?? p.pkgs,
+            t: summary.findingsTotal ?? p.t,
+            s: {
+              C: summary.criticalCount ?? 0,
+              H: summary.highCount ?? 0,
+              M: summary.mediumCount ?? 0,
+              L: summary.lowCount ?? 0,
+            },
+          }
+        }))
+        setProjects(hydrated)
         setLoadErr(null)
         if (!cancelled) setLoading(false)
 
-        const triageResults = await Promise.all(locals.map(p =>
+        const triageResults = await Promise.all(hydrated.map(p =>
           fetchTriage(p._uuid).then(entries => [p.id, entries || []]).catch(() => [p.id, []]),
         ))
         if (cancelled) return
