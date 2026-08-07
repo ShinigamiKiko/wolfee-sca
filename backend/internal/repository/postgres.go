@@ -35,7 +35,7 @@ func scanProject(row pgx.Row) (*domain.Project, error) {
 	p := &domain.Project{}
 	err := row.Scan(
 		&p.UUID, &p.Slug, &p.Name, &p.Version, &p.Classifier, &p.Description,
-		&p.Active, &p.IsLatest, &p.ParentUUID, &p.Tags, &p.CreatedAt, &p.BranchRetentionDays,
+		&p.Active, &p.IsLatest, &p.ParentUUID, &p.Tags, &p.CreatedAt, &p.BranchRetentionDays, &p.RescanIntervalHours,
 		&p.GovernanceUpdatedAt, &p.GovernanceUpdatedBy, &p.GovernanceRevision,
 	)
 	if err != nil {
@@ -53,7 +53,7 @@ func collectProjects(rows pgx.Rows) ([]domain.Project, error) {
 		p := domain.Project{}
 		err := rows.Scan(
 			&p.UUID, &p.Slug, &p.Name, &p.Version, &p.Classifier, &p.Description,
-			&p.Active, &p.IsLatest, &p.ParentUUID, &p.Tags, &p.CreatedAt, &p.BranchRetentionDays,
+			&p.Active, &p.IsLatest, &p.ParentUUID, &p.Tags, &p.CreatedAt, &p.BranchRetentionDays, &p.RescanIntervalHours,
 			&p.GovernanceUpdatedAt, &p.GovernanceUpdatedBy, &p.GovernanceRevision,
 		)
 		if err != nil {

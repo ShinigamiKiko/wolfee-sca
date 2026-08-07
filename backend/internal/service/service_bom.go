@@ -187,6 +187,10 @@ func (s *Service) RescanActiveBOMForBranch(ctx context.Context, projectUUID, bra
 	if err := s.checkProjectPermission(ctx, projectUUID, domain.ProjectScan); err != nil {
 		return UploadBOMResult{}, err
 	}
+	return s.queueRescanActiveBOM(ctx, projectUUID, branchRef)
+}
+
+func (s *Service) queueRescanActiveBOM(ctx context.Context, projectUUID, branchRef string) (UploadBOMResult, error) {
 	branch, err := s.ResolveBranch(ctx, projectUUID, branchRef)
 	if err != nil {
 		return UploadBOMResult{}, err

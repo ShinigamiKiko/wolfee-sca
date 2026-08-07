@@ -10,6 +10,7 @@ import {
   uploadBom,
   rescanBom,
   waitForBomProcessing,
+  fetchBom,
   fetchComponents,
   fetchComponentEdges,
   fetchFindings,
@@ -103,19 +104,22 @@ export default function ProjectDetail({ store, pid, onBack }) {
 			let components
 			let findings
 			let edges
+			let rawBom
 			try {
-				[components, findings, edges] = await Promise.all([
+				[components, findings, edges, rawBom] = await Promise.all([
 					fetchComponents(apiId, undefined, branch),
 					fetchFindings(apiId, undefined, branch),
 					fetchComponentEdges(apiId, undefined, branch),
+					fetchBom(apiId, undefined, branch),
 				])
 			} catch (e) {
 				if (e?.status !== 404 || branch === 'main') throw e
 				branch = 'main'
-				[components, findings, edges] = await Promise.all([
+				[components, findings, edges, rawBom] = await Promise.all([
 					fetchComponents(apiId, undefined, branch),
 					fetchFindings(apiId, undefined, branch),
 					fetchComponentEdges(apiId, undefined, branch),
+					fetchBom(apiId, undefined, branch),
 				])
 				if (!cancelled) {
 					setSelectedBranch('main')
@@ -123,15 +127,20 @@ export default function ProjectDetail({ store, pid, onBack }) {
 				}
 			}
 		if (cancelled) return
+		const parsedBom = rawBom ? parseSbom(rawBom) : null
+		const loadedComponents = components?.length ? components : (parsedBom?.components || [])
 		clearProjectData(pid)
-		if (!components?.length && !findings?.length) return
-        saveFindingsResults(pid, findings || [], components || [], {
+		if (!loadedComponents.length && !findings?.length) return
+		const restoredSbom = parsedBom?.sbomDeps && Object.keys(parsedBom.sbomDeps).length
+			? parsedBom
+			: sbomFromComponents(loadedComponents, edges) || undefined
+        saveFindingsResults(pid, findings || [], loadedComponents, {
           createNewScan: true,
-          sbom: sbomFromComponents(components, edges) || undefined,
+          sbom: restoredSbom,
         })
       } catch {
-        // A missing branch falls back to main above; other load failures stay silent
-        // to avoid a red error flash in the shared header.
+        // A missing branch falls back to main above.
+        if (!cancelled) setErr('Could not load project dependencies. Please retry.')
       }
     })()
     return () => { cancelled = true }

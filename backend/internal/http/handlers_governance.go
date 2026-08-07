@@ -29,6 +29,7 @@ func (h *Handler) handleProjectGovernance(w http.ResponseWriter, r *http.Request
 		}
 		var in struct {
 			BranchRetentionDays *int                      `json:"branchRetentionDays"`
+			RescanIntervalHours *int                      `json:"rescanIntervalHours"`
 			Grants              []domain.ProjectTeamGrant `json:"grants"`
 		}
 		limitJSONBody(w, r)
@@ -36,7 +37,7 @@ func (h *Handler) handleProjectGovernance(w http.ResponseWriter, r *http.Request
 			writeError(w, r, 400, "invalid JSON body")
 			return
 		}
-		out, err := h.svc.UpdateProjectGovernance(r.Context(), projectUUID, in.BranchRetentionDays, in.Grants)
+		out, err := h.svc.UpdateProjectGovernance(r.Context(), projectUUID, in.BranchRetentionDays, in.RescanIntervalHours, in.Grants)
 		if err != nil {
 			writeServiceError(w, r, err)
 			return

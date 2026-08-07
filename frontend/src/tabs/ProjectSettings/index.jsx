@@ -23,6 +23,11 @@ const RETENTION_OPTIONS = [
   ['', 'Forever'], ['1', '1 day'], ['5', '5 days'], ['15', '15 days'], ['30', '30 days'],
 ]
 
+const RESCAN_OPTIONS = [
+  ['', 'Off'], ['5', 'Every 5 hours'], ['12', 'Every 12 hours'], ['24', 'Every 1 day'],
+  ['120', 'Every 5 days'], ['360', 'Every 15 days'], ['720', 'Every 30 days'],
+]
+
 const sameSet = (a = [], b = []) => a.length === b.length && a.every(value => b.includes(value))
 const roleFor = permissions => Object.entries(ROLES).find(([, value]) => sameSet(value, permissions))?.[0] || 'Custom'
 const activity = branch => branch.lastActivityAt || branch.createdAt
@@ -51,7 +56,7 @@ const normalizeGrants = grants => (grants || [])
   .map(grant => ({ ...grant, permissions: [...grant.permissions].sort() }))
   .sort((a, b) => a.teamId - b.teamId)
 
-const draftKey = (retention, grants) => JSON.stringify({ retention, grants: normalizeGrants(grants).map(({ teamId, permissions }) => ({ teamId, permissions })) })
+const draftKey = (retention, rescanIntervalHours, grants) => JSON.stringify({ retention, rescanIntervalHours, grants: normalizeGrants(grants).map(({ teamId, permissions }) => ({ teamId, permissions })) })
 
 function friendlyError(error, action) {
   const message = String(error?.message || '')
@@ -64,6 +69,7 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
   const [model, setModel] = useState(null)
   const [baseline, setBaseline] = useState('')
   const [retention, setRetention] = useState('')
+  const [rescanIntervalHours, setRescanIntervalHours] = useState('')
   const [grants, setGrants] = useState([])
   const [expandedTeams, setExpandedTeams] = useState(() => new Set())
   const [teamFilter, setTeamFilter] = useState('')
@@ -80,6 +86,7 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
 
   const applyModel = data => {
     const nextRetention = data.branchRetentionDays == null ? '' : String(data.branchRetentionDays)
+    const nextRescanInterval = data.rescanIntervalHours == null ? '' : String(data.rescanIntervalHours)
     const ceilings = new Map((data.teams || []).map(team => [team.id, team.builtin ? data.permissions : (team.projectPermissionCeiling || [])]))
     const nextGrants = normalizeGrants((data.grants || []).map(grant => ({
       ...grant,
@@ -87,8 +94,9 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
     })))
     setModel(data)
     setRetention(nextRetention)
+    setRescanIntervalHours(nextRescanInterval)
     setGrants(nextGrants)
-    setBaseline(draftKey(nextRetention, nextGrants))
+    setBaseline(draftKey(nextRetention, nextRescanInterval, nextGrants))
     setExpandedTeams(new Set(nextGrants.filter(grant => roleFor(grant.permissions) === 'Custom').map(grant => grant.teamId)))
   }
 
@@ -105,18 +113,19 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
   const teams = model?.teams || []
   const permissions = model?.permissions || Object.keys(PERMISSION_META)
   const grantByTeam = useMemo(() => new Map(grants.map(grant => [grant.teamId, grant])), [grants])
-  const currentDraftKey = useMemo(() => draftKey(retention, grants), [retention, grants])
+  const currentDraftKey = useMemo(() => draftKey(retention, rescanIntervalHours, grants), [retention, rescanIntervalHours, grants])
   const dirty = Boolean(model && baseline && currentDraftKey !== baseline)
 
   const changeCount = useMemo(() => {
     if (!model || !baseline) return 0
     const original = JSON.parse(baseline)
     let count = original.retention === retention ? 0 : 1
+    if (original.rescanIntervalHours !== rescanIntervalHours) count += 1
     const before = new Map(original.grants.map(grant => [grant.teamId, JSON.stringify(grant.permissions)]))
     const after = new Map(normalizeGrants(grants).map(grant => [grant.teamId, JSON.stringify(grant.permissions)]))
     new Set([...before.keys(), ...after.keys()]).forEach(teamId => { if (before.get(teamId) !== after.get(teamId)) count += 1 })
     return count
-  }, [model, baseline, retention, grants])
+  }, [model, baseline, retention, rescanIntervalHours, grants])
 
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
@@ -162,6 +171,7 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
     if (!model) return
     const original = JSON.parse(baseline)
     setRetention(original.retention)
+    setRescanIntervalHours(original.rescanIntervalHours)
     setGrants(normalizeGrants(original.grants))
     setMessage('Unsaved changes discarded.')
     setError('')
@@ -173,6 +183,7 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
     try {
       const payload = {
         branchRetentionDays: retention === '' ? null : Number(retention),
+        rescanIntervalHours: rescanIntervalHours === '' ? null : Number(rescanIntervalHours),
         grants: normalizeGrants(grants).map(({ teamId, permissions: values }) => ({ teamId, permissions: values })),
       }
       const data = await saveProjectGovernance(projectUuid, payload)
@@ -271,6 +282,19 @@ export default function ProjectSettings({ projectUuid, branches: projectBranches
             {RETENTION_OPTIONS.map(([value, label]) => <option value={value} key={label}>{label}</option>)}
           </select>
           <p className="retention-preview" role="status">{retentionPreview.text}</p>
+        </div>
+      </section>
+
+      <section className="project-settings__section" aria-labelledby="rescan-title">
+        <div className="project-settings__section-head">
+          <div><h3 id="rescan-title">Automatic rescanning</h3><p>Keep findings current when new vulnerability intelligence is published.</p></div>
+        </div>
+        <div className="rescan-control">
+          <label htmlFor="rescan-interval">Rescan project in the background</label>
+          <select id="rescan-interval" value={rescanIntervalHours} disabled={saving} onChange={event => setRescanIntervalHours(event.target.value)}>
+            {RESCAN_OPTIONS.map(([value, label]) => <option value={value} key={label}>{label}</option>)}
+          </select>
+          <p className="rescan-note" role="note">(!) Only the default branch is rescanned. The last uploaded SBOM is reused; no new upload is required.</p>
         </div>
       </section>
 

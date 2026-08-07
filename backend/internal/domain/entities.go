@@ -3,18 +3,19 @@ package domain
 import "time"
 
 type Project struct {
-	UUID        string    `json:"uuid"`
-	Slug        string    `json:"slug"`
-	Name        string    `json:"name"`
-	Version     string    `json:"version,omitempty"`
-	Classifier  string    `json:"classifier"`
-	Description string    `json:"description,omitempty"`
-	Active      bool      `json:"active"`
-	IsLatest    bool      `json:"isLatest"`
-	ParentUUID  string    `json:"parentUuid,omitempty"`
-	Tags        []string  `json:"tags,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
+	UUID                string     `json:"uuid"`
+	Slug                string     `json:"slug"`
+	Name                string     `json:"name"`
+	Version             string     `json:"version,omitempty"`
+	Classifier          string     `json:"classifier"`
+	Description         string     `json:"description,omitempty"`
+	Active              bool       `json:"active"`
+	IsLatest            bool       `json:"isLatest"`
+	ParentUUID          string     `json:"parentUuid,omitempty"`
+	Tags                []string   `json:"tags,omitempty"`
+	CreatedAt           time.Time  `json:"createdAt"`
 	BranchRetentionDays *int       `json:"branchRetentionDays,omitempty"`
+	RescanIntervalHours *int       `json:"rescanIntervalHours,omitempty"`
 	GovernanceUpdatedAt *time.Time `json:"governanceUpdatedAt,omitempty"`
 	GovernanceUpdatedBy string     `json:"governanceUpdatedBy,omitempty"`
 	GovernanceRevision  int        `json:"governanceRevision,omitempty"`

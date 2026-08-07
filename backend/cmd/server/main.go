@@ -139,6 +139,14 @@ func main() {
 				w.Run(ctx)
 			}(i)
 		}
+		go func() {
+			select {
+			case <-prewarmDone:
+			case <-ctx.Done():
+				return
+			}
+			worker.New(svc, logger).RunScheduler(ctx)
+		}()
 		logger.Printf("[worker] queued %d workers (will start after prewarm; poll interval: %s; max concurrency: 4)", cfg.WorkerConcurrency, cfg.WorkerPollInterval)
 
 		go func() {
