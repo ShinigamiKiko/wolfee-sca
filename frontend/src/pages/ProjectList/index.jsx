@@ -90,12 +90,9 @@ export default function ProjectList({ store, onOpen, auth }) {
                 tabIndex={0}
               >
                 <div>
-                  <div className="prow-name" style={{display:'flex',alignItems:'center',gap:8}}>
-                    {p.name}
-                    {p.gate === 'block' && (
-                      <span style={{fontSize:9,fontWeight:700,padding:'2px 6px',borderRadius:4,background:'rgba(224,40,74,.1)',color:'var(--crit)',border:'1px solid rgba(224,40,74,.25)'}}>BLOCKED</span>
-                    )}
-                  </div>
+                  {/* The gate verdict belongs to a single SBOM, not to the
+                      project as a whole — it is shown per scan in the SBOM tab. */}
+                  <div className="prow-name">{p.name}</div>
                   <div className="prow-meta">{p.pkgs > 0 ? `${p.pkgs} pkgs${p.sat ? ` · ${p.sat}` : ''}` : 'No SBOM'}</div>
                 </div>
                 <div style={{ display:'flex', gap:4, flexWrap:'wrap' }}>{sevBadges}</div>
