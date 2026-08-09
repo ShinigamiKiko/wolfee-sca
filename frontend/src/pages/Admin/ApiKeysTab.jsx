@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { adminListApiKeys, adminCreateApiKey, adminDeleteApiKey } from '../../lib/api'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
 
 export default function ApiKeysTab({ teams }) {
   const [keys, setKeys] = useState(null)
@@ -9,6 +11,8 @@ export default function ApiKeysTab({ teams }) {
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [revokeTarget, setRevokeTarget] = useState(null)
+  const [revokeBusy, setRevokeBusy] = useState(false)
 
   const load = () => {
     adminListApiKeys()
@@ -33,13 +37,17 @@ export default function ApiKeysTab({ teams }) {
     }
   }
 
-  const remove = async k => {
-    if (!window.confirm(`Revoke API key ${k.prefix}…? CI jobs using it will start failing.`)) return
+  const remove = async () => {
+    if (!revokeTarget) return
+    setRevokeBusy(true)
     try {
-      await adminDeleteApiKey(k.id)
+      await adminDeleteApiKey(revokeTarget.id)
+      setRevokeTarget(null)
       load()
     } catch (ex) {
       setErr(ex.message)
+    } finally {
+      setRevokeBusy(false)
     }
   }
 
@@ -67,7 +75,7 @@ export default function ApiKeysTab({ teams }) {
           value={comment}
           onChange={e => setComment(e.target.value)}
         />
-        <button className="btn btn-accent" disabled={busy || !teamId} onClick={create}>+ Generate key</button>
+        <ActionButton className="btn btn-accent" loading={busy} disabled={!teamId} onClick={create}>+ Generate key</ActionButton>
       </div>
 
       {created && (
@@ -95,10 +103,20 @@ export default function ApiKeysTab({ teams }) {
             <span className="admin-dim">{k.teamName || k.teamId}</span>
             <span className="admin-dim">{k.comment || '—'}</span>
             <span className="admin-dim">{k.lastUsed ? new Date(k.lastUsed).toLocaleString() : 'never'}</span>
-            <span><button className="btn btn-danger" onClick={() => remove(k)}>Revoke</button></span>
+            <span><ActionButton className="btn btn-danger" onClick={() => setRevokeTarget(k)}>Revoke</ActionButton></span>
           </div>
         ))}
       </div>
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        title="Revoke API key?"
+        message={revokeTarget ? `Revoke ${revokeTarget.prefix}…? CI jobs using it will start failing.` : ''}
+        confirmLabel="Revoke key"
+        danger
+        busy={revokeBusy}
+        onCancel={() => { if (!revokeBusy) setRevokeTarget(null) }}
+        onConfirm={remove}
+      />
     </div>
   )
 }

@@ -24,7 +24,7 @@ services:
         GRYPE_VERSION: ${WOLFEE_GRYPE_VERSION:-v0.111.0}
     restart: unless-stopped
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,7 +63,9 @@ services:
       WOLFEE_RATELIMIT_ENABLED:       ${WOLFEE_RATELIMIT_ENABLED:-true}
       WOLFEE_LOGIN_RATE_PER_MIN:      ${WOLFEE_LOGIN_RATE_PER_MIN:-20}
       WOLFEE_BOM_RATE_PER_MIN:        ${WOLFEE_BOM_RATE_PER_MIN:-120}
-      WOLFEE_TRUST_PROXY:             ${WOLFEE_TRUST_PROXY:-true}
+      WOLFEE_TRUST_PROXY:             ${WOLFEE_TRUST_PROXY:-false}
+      WOLFEE_CORS_ORIGINS:            ${WOLFEE_CORS_ORIGINS:-http://localhost,http://localhost:8085}
+      WOLFEE_COOKIE_SECURE:           ${WOLFEE_COOKIE_SECURE:-}
       GITHUB_TOKEN:         ${GITHUB_TOKEN:-}
       NVD_API_KEY:          ${NVD_API_KEY:-}
       SONATYPE_USER:        ${SONATYPE_USER:-}

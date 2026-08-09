@@ -119,7 +119,7 @@ func clientIP(r *http.Request) string {
 func trustProxy() bool {
 	v := strings.TrimSpace(os.Getenv("WOLFEE_TRUST_PROXY"))
 	if v == "" {
-		return true
+		return false
 	}
 	b, err := strconv.ParseBool(v)
 	return err != nil || b

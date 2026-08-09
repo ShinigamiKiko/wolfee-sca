@@ -61,7 +61,10 @@ export function useProjects() {
     const uuid = projectsRef.current.find(x => x.id === id)?._uuid || null
     if (uuid) deletedUUIDsRef.current.add(uuid)
     setProjects(prev => prev.filter(x => x.id !== id))
-    if (uuid) fetch(`/api/v1/project/${uuid}`, { method: 'DELETE' }).catch(() => {})
+    if (uuid) return fetch(`/api/v1/project/${uuid}`, { method: 'DELETE' }).then(response => {
+      if (!response.ok) throw new Error(`Delete failed: HTTP ${response.status}`)
+    })
+    return Promise.resolve()
   }, [])
 
   const importSbom = useCallback((id, parsed) => {
@@ -268,6 +271,50 @@ export function useProjects() {
     }))
   }, [])
 
+  const saveFindingsResultsBatch = useCallback((id, snapshots) => {
+    setProjects(prev => prev.map(p => {
+      if (p.id !== id) return p
+      let next = {
+        ...p,
+        scans: [], activeScan: -1, scanResults: null,
+        components: null, scanComponents: null, sbomDeps: null, sbomRoots: null,
+        st: 'idle', s: null, t: null, poc: false, tox: false, sat: null,
+      }
+
+      for (const snapshot of snapshots || []) {
+        const built = buildFindingsResults(next, snapshot.findings || [], snapshot.components || [], {
+          createNewScan: true,
+          bomUUID: snapshot.bomUUID,
+          at: snapshot.at,
+          sbom: snapshot.sbom,
+        })
+        const scanRecord = built.scanRecord
+        next = {
+          ...next,
+          st: 'scanned',
+          sat: formatScanAt(scanRecord.at),
+          s: built.s,
+          t: built.uniqVulns.length,
+          poc: built.hasPoc,
+          tox: built.hasTox,
+          kev: built.hasKev,
+          gate: built.projectGate,
+          scanResults: built.allPkgs,
+          scans: built.updatedScans,
+          activeScan: built.updatedScans.length - 1,
+          pkgs: scanRecord.pkgs ?? next.pkgs,
+          fmt: scanRecord.fmt ?? next.fmt,
+          scanner: scanRecord.scanner ?? next.scanner ?? null,
+          components: scanRecord.components || next.components || undefined,
+          scanComponents: scanRecord.scanComponents || next.scanComponents || undefined,
+          sbomDeps: scanRecord.sbomDeps || next.sbomDeps || undefined,
+          sbomRoots: scanRecord.sbomRoots || next.sbomRoots || undefined,
+        }
+      }
+      return next
+    }))
+  }, [])
+
   const addProjectFromApi = useCallback((ap) => {
     setProjects(prev => {
       const local = apiToLocal(ap)
@@ -409,7 +456,7 @@ export function useProjects() {
     projects, loading, loadErr,
     addProject, addProjectFromApi, deleteProject, deleteScan,
 		importSbom, startScan, cancelScan, clearProjectData,
-    saveScanResults, saveFindingsResults, saveImportSummary,
+    saveScanResults, saveFindingsResults, saveFindingsResultsBatch, saveImportSummary,
     setActiveScan,
     triageByProject, triageVulnGlobal, untriageVulnGlobal,
     triageVulnForProject, untriageVulnForProject, syncTriageForProject,

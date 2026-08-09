@@ -4,12 +4,16 @@ import {
   adminGetProjectAcl, adminSetProjectAcl, fetchProjects,
 } from '../../lib/api'
 import { PermPicker } from './UsersTab'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
 
 export default function TeamsTab({ permissions, teams, onChanged }) {
   const [expanded, setExpanded] = useState(null)
   const [newName, setNewName] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const create = async () => {
     setBusy(true)
@@ -46,7 +50,7 @@ export default function TeamsTab({ permissions, teams, onChanged }) {
         </div>
         {teams.map(t => (
           <div key={t.id}>
-            <div className="admin-row admin-row--teams" onClick={() => setExpanded(expanded === t.id ? null : t.id)}>
+            <div className="admin-row admin-row--teams" onClick={() => setExpanded(expanded === t.id ? null : t.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setExpanded(expanded === t.id ? null : t.id) } }} role="button" tabIndex={0}>
               <span><b>{t.name}</b>{t.builtin && <span className="admin-badge admin-badge--warn">built-in</span>}</span>
               <span className="admin-dim">{t.memberCount}</span>
               <span className="admin-dim">{t.keyCount}</span>
@@ -54,16 +58,32 @@ export default function TeamsTab({ permissions, teams, onChanged }) {
               <span className="admin-chev">{expanded === t.id ? '▲' : '▼'}</span>
             </div>
             {expanded === t.id && (
-              <TeamEditor team={t} permissions={permissions} onChanged={onChanged} onError={setErr} />
+              <TeamEditor team={t} permissions={permissions} onChanged={onChanged} onError={setErr} onDeleteRequest={setDeleteTarget} />
             )}
           </div>
         ))}
       </div>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete team?"
+        message={deleteTarget ? `Delete “${deleteTarget.name}”? Its API keys stop working immediately.` : ''}
+        confirmLabel="Delete team"
+        danger
+        busy={deleteBusy}
+        onCancel={() => { if (!deleteBusy) setDeleteTarget(null) }}
+        onConfirm={async () => {
+          if (!deleteTarget) return
+          setDeleteBusy(true)
+          try { await adminDeleteTeam(deleteTarget.id); setDeleteTarget(null); onChanged() }
+          catch (ex) { setErr(ex.message) }
+          finally { setDeleteBusy(false) }
+        }}
+      />
     </div>
   )
 }
 
-function TeamEditor({ team, permissions, onChanged, onError }) {
+function TeamEditor({ team, permissions, onChanged, onError, onDeleteRequest }) {
   const [perms, setPerms] = useState(team.permissions || [])
   const [busy, setBusy] = useState(false)
 
@@ -79,17 +99,7 @@ function TeamEditor({ team, permissions, onChanged, onError }) {
     }
   }
 
-  const remove = async () => {
-    if (!window.confirm(`Delete team "${team.name}"? Its API keys stop working immediately.`)) return
-    setBusy(true)
-    try {
-      await adminDeleteTeam(team.id)
-      onChanged()
-    } catch (ex) {
-      onError(ex.message)
-      setBusy(false)
-    }
-  }
+  const remove = () => onDeleteRequest?.(team)
 
   return (
     <div className="admin-editor">
@@ -108,8 +118,8 @@ function TeamEditor({ team, permissions, onChanged, onError }) {
         <ProjectAccessEditor team={team} onError={onError} />
       </div>
       <div className="admin-editor__acts">
-        {!team.builtin && <button className="btn btn-danger" disabled={busy} onClick={remove}>Delete team</button>}
-        <button className="btn btn-accent" disabled={busy} onClick={save}>Save permissions</button>
+        {!team.builtin && <ActionButton className="btn btn-danger" loading={busy} onClick={remove}>Delete team</ActionButton>}
+        <ActionButton className="btn btn-accent" loading={busy} onClick={save}>Save permissions</ActionButton>
       </div>
     </div>
   )

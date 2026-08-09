@@ -10,7 +10,7 @@ Three-service Docker Compose stack with PostgreSQL persistence.
 |----------------|------|--------------------------------------------------|
 | `postgres`     | 5432 | PostgreSQL 16 — persistent storage               |
 | `backend`      | 4000 | Go SCA scanner + REST API + background worker    |
-| `frontend`     | 80   | React + nginx                                    |
+| `frontend`     | 8085 | React + nginx                                    |
 
 ## Quick start
 
@@ -20,7 +20,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open http://localhost
+Open http://localhost:8085
 
 ## Build speed
 
@@ -42,8 +42,9 @@ First boot creates a default **admin / admin** account (forced password change
 on first login). Set `WOLFEE_ADMIN_PASSWORD` to pick the initial password
 instead.
 
-- **UI sessions** — JWT via `POST /api/v1/auth/login`, sent as
-  `Authorization: Bearer <token>`. TTL is `WOLFEE_JWT_TTL` (default 8h).
+- **UI sessions** — JWT via `POST /api/v1/auth/login`, stored in an HttpOnly
+  cookie. Browser mutations also require the CSRF cookie/header pair. TTL is
+  `WOLFEE_JWT_TTL` (default 8h). Bearer tokens remain accepted for API clients.
 - **CI / automation** — team-scoped API keys (`wsca_...`) created in
   *Settings → API Keys*, sent as `X-Api-Key`. A key inherits its team's
   permissions; projects it creates are auto-attached to that team.

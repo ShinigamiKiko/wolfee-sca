@@ -33,7 +33,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Открой **http://localhost**
+Открой **http://localhost:8085**
 
 Первая сборка долгая — скачивается офлайн-корпус уязвимостей (OSV, NVD, KEV,
 EPSS, PoC). Дальнейшие пересборки быстрые. Бэкенд становится готов (`/health/ready`)
@@ -56,7 +56,7 @@ WOLFEE_ADMIN_PASSWORD=твой_пароль
 
 | Сервис     | Порт | Что это                                      |
 |------------|------|----------------------------------------------|
-| `frontend` | 80   | Веб-интерфейс (React + nginx)                |
+| `frontend` | 8085 | Веб-интерфейс (React + nginx)                |
 | `backend`  | 4000 | Go: сканер + REST API + фоновый воркер        |
 | `postgres` | 5432 | PostgreSQL 16 — хранилище                     |
 

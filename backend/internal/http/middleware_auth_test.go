@@ -126,11 +126,21 @@ func TestAuthNoCredentialsRejected(t *testing.T) {
 
 func TestAuthHealthAndMetricsOpen(t *testing.T) {
 	env := newAuthTestEnv(t, "")
-	for _, path := range []string{"/health", "/health/live", "/metrics"} {
+	for _, path := range []string{"/health", "/health/live"} {
 		rec := env.do(t, http.MethodGet, path, "", nil)
 		if rec.Code == 401 || rec.Code == 403 {
 			t.Fatalf("%s must not require auth, got %d", path, rec.Code)
 		}
+	}
+}
+
+func TestMetricsRequiresSystemConfiguration(t *testing.T) {
+	env := newAuthTestEnv(t, "")
+	if rec := env.do(t, http.MethodGet, "/metrics", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("metrics without auth: got %d, want 401", rec.Code)
+	}
+	if rec := env.do(t, http.MethodGet, "/metrics", env.adminToken(t), nil); rec.Code != http.StatusOK {
+		t.Fatalf("metrics with admin auth: got %d body=%s", rec.Code, rec.Body.String())
 	}
 }
 

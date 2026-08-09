@@ -15,6 +15,7 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, r, 400, "invalid JSON body")
@@ -25,7 +26,19 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, err)
 		return
 	}
+	setSessionCookie(w, r, res.Token, req.Remember)
+	setCSRFCookie(w, r)
 	writeJSON(w, 200, res)
+}
+
+func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, r, 405, "method not allowed")
+		return
+	}
+	clearSessionCookie(w, r)
+	clearCSRFCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) handleChangePassword(w http.ResponseWriter, r *http.Request) {

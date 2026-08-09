@@ -22,6 +22,9 @@ import {
 	fetchProjectBranches,
 } from '../../lib/api'
 import { parseSbom, sbomFromComponents, sbomVulnsToFindings, enrichComponentsFromSbom } from './utils'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { useAsyncAction } from '../../hooks/useAsyncAction'
 
 const TABS = ['Overview', 'SBOM', 'Images', 'Vulnerabilities', 'Dependencies', 'Triage', 'Settings']
 const TAB_SLUGS = ['overview', 'sbom', 'images', 'vulnerabilities', 'dependencies', 'triage', 'settings']
@@ -32,16 +35,17 @@ function getInitialTab() {
   return idx >= 0 ? idx : 0
 }
 
-export default function ProjectDetail({ store, pid, onBack }) {
+export default function ProjectDetail({ store, pid, onBack, auth }) {
   const [tab, setTab] = useState(getInitialTab)
 	const [err, setErr] = useState(null)
 	const [scanStatus, setScanStatus] = useState('')
 	const [branches, setBranches] = useState([])
 	const [selectedBranch, setSelectedBranch] = useState(null)
-	const [branchesLoading, setBranchesLoading] = useState(true)
-	const [historyLoading, setHistoryLoading] = useState(false)
-	const [settingsDirty, setSettingsDirty] = useState(false)
-	const abortRef = useRef(null)
+  const [branchesLoading, setBranchesLoading] = useState(true)
+  const [batchSnapshot, setBatchSnapshot] = useState(null)
+  const [settingsDirty, setSettingsDirty] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const abortRef = useRef(null)
 
   useEffect(() => () => { abortRef.current?.abort() }, [])
 
@@ -65,7 +69,12 @@ export default function ProjectDetail({ store, pid, onBack }) {
 		updateLocationQuery(i, selectedBranch)
 	}
 
-  const { projects, saveFindingsResults, startScan, cancelScan, clearProjectData, deleteProject, deleteScan } = store
+  const { projects, saveFindingsResults, saveFindingsResultsBatch, startScan, cancelScan, clearProjectData, deleteProject, deleteScan } = store
+  const { run: runDelete, pending: deleting } = useAsyncAction(async () => {
+    await deleteProject(pid)
+    setDeleteOpen(false)
+    onBack()
+  })
   const p = projects.find(x => x.id === pid)
   const apiId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p?._uuid || '')
     ? p._uuid
@@ -100,6 +109,39 @@ export default function ProjectDetail({ store, pid, onBack }) {
 		let cancelled = false
 		;(async () => {
 			try {
+			const jobs = await fetchScanHistory(apiId, undefined, selectedBranch)
+			const seenBoms = new Set()
+			const doneJobs = (jobs || [])
+				.filter(j => /done/i.test(j.status || '') && j.bomUuid)
+				.filter(j => !seenBoms.has(j.bomUuid) && seenBoms.add(j.bomUuid))
+				.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
+
+			if (doneJobs.length) {
+				const snapshots = await Promise.all(doneJobs.map(async job => {
+					const [rawBom, components, findings] = await Promise.all([
+						fetchBomById(job.bomUuid),
+						fetchComponentsByBOM(job.bomUuid),
+						fetchFindingsByBOM(job.bomUuid),
+					])
+					const parsed = rawBom ? parseSbom(rawBom) : null
+					if (!components?.length && !findings?.length && !parsed) return null
+					const enrichedComponents = enrichComponentsFromSbom(components || [], parsed?.components || [])
+					const sbomFindings = sbomVulnsToFindings(parsed?.sbomVulns || [], parsed?.components || [])
+					return {
+						bomUUID: job.bomUuid,
+						at: job.createdAt ? new Date(job.createdAt) : undefined,
+						findings: [...(findings || []), ...sbomFindings],
+						components: enrichedComponents,
+						sbom: parsed || sbomFromComponents(components || []),
+					}
+				}))
+				if (cancelled) return
+				saveFindingsResultsBatch(pid, snapshots.filter(Boolean))
+				return
+			}
+
+			// Keep the active-BOM fallback for scans that are still processing.
+			clearProjectData(pid)
 			let branch = selectedBranch
 			let components
 			let findings
@@ -129,7 +171,6 @@ export default function ProjectDetail({ store, pid, onBack }) {
 		if (cancelled) return
 		const parsedBom = rawBom ? parseSbom(rawBom) : null
 		const loadedComponents = components?.length ? components : (parsedBom?.components || [])
-		clearProjectData(pid)
 		if (!loadedComponents.length && !findings?.length) return
 		const restoredSbom = parsedBom?.sbomDeps && Object.keys(parsedBom.sbomDeps).length
 			? parsedBom
@@ -144,37 +185,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
       }
     })()
     return () => { cancelled = true }
-	}, [apiId, pid, selectedBranch, saveFindingsResults, clearProjectData])
-
-	const loadHistory = useCallback(async () => {
-		if (historyLoading || !selectedBranch) return
-		setHistoryLoading(true)
-		try {
-			const jobs = await fetchScanHistory(apiId, undefined, selectedBranch)
-			const doneJobs = (jobs || []).filter(j => /done/i.test(j.status || '') && j.bomUuid)
-			for (const job of doneJobs) {
-				const [rawBom, components, findings] = await Promise.all([
-					fetchBomById(job.bomUuid),
-					fetchComponentsByBOM(job.bomUuid),
-					fetchFindingsByBOM(job.bomUuid),
-				])
-				const parsed = rawBom ? parseSbom(rawBom) : null
-				if (!components?.length && !findings?.length && !parsed) continue
-				const enrichedComponents = enrichComponentsFromSbom(components || [], parsed?.components || [])
-				const sbomFindings = sbomVulnsToFindings(parsed?.sbomVulns || [], parsed?.components || [])
-				saveFindingsResults(pid, [...(findings || []), ...sbomFindings], enrichedComponents, {
-					createNewScan: true,
-					bomUUID: job.bomUuid,
-					at: job.createdAt ? new Date(job.createdAt) : undefined,
-					sbom: parsed || sbomFromComponents(components || []),
-				})
-			}
-		} catch (e) {
-			setErr(`Could not load scan history: ${e.message}`)
-		} finally {
-			setHistoryLoading(false)
-		}
-	}, [apiId, pid, selectedBranch, historyLoading, saveFindingsResults])
+	}, [apiId, pid, selectedBranch, saveFindingsResults, saveFindingsResultsBatch, clearProjectData])
 
   const executeRescan = useCallback(async () => {
     if (!apiId) {
@@ -455,24 +466,25 @@ export default function ProjectDetail({ store, pid, onBack }) {
 
 	  if (!p) return null
 
+  const visibleP = batchSnapshot || p
   const scanning    = p.st === 'scanning'
-  const scans       = p.scans || []
-  const activeScanIdx = p.activeScan >= 0 ? p.activeScan : scans.length - 1
+  const scans       = visibleP.scans || []
+  const activeScanIdx = visibleP.activeScan >= 0 ? visibleP.activeScan : scans.length - 1
   const activeScan  = scans[activeScanIdx] || null
   const prevScan    = activeScanIdx > 0 ? scans[activeScanIdx - 1] : null
 
   const pView = activeScan
-    ? { ...p,
-        scanResults:    activeScan.scanResults ?? p.scanResults,
-        components:     activeScan.components     || p.components,
-        scanComponents: activeScan.scanComponents || p.scanComponents,
-        sbomDeps:       activeScan.sbomDeps       || p.sbomDeps,
-        sbomRoots:      activeScan.sbomRoots      || p.sbomRoots,
-        pkgs:           activeScan.pkgs           || p.pkgs,
-        fmt:            activeScan.fmt            || p.fmt,
+    ? { ...visibleP,
+        scanResults:    activeScan.scanResults ?? visibleP.scanResults,
+        components:     activeScan.components     || visibleP.components,
+        scanComponents: activeScan.scanComponents || visibleP.scanComponents,
+        sbomDeps:       activeScan.sbomDeps       || visibleP.sbomDeps,
+        sbomRoots:      activeScan.sbomRoots      || visibleP.sbomRoots,
+        pkgs:           activeScan.pkgs           || visibleP.pkgs,
+        fmt:            activeScan.fmt            || visibleP.fmt,
         s: activeScan.s, t: activeScan.t,
         poc: activeScan.poc, tox: activeScan.tox,
-        st: activeScan.scanResults ? 'scanned' : (p.st || 'idle'),
+        st: activeScan.scanResults ? 'scanned' : (visibleP.st || 'idle'),
         _activeScan: activeScan, _prevScan: prevScan }
     : p
 
@@ -497,26 +509,31 @@ export default function ProjectDetail({ store, pid, onBack }) {
 		}
 	}
 
-	const handleImportFile = (file) => {
-    if (!file) return
+	const handleImportFile = async (files) => {
+    const queue = Array.isArray(files) ? files : (files ? [files] : [])
+    if (!queue.length) return
     setErr(null)
-    const reader = new FileReader()
-    reader.onload = async (ev) => {
-      const parsed = parseSbom(ev.target.result)
-      if (!parsed) console.warn('[wolfee][sbom-tab] local SBOM parse failed, fallback to backend ingest')
-      else {
-        const localCount = Array.isArray(parsed?.components) ? parsed.components.length : 0
-        console.info(`[wolfee][sbom-tab] local parse components=${localCount}`)
-	}
-	      await executeDirectScan(file, parsed)
+    if (queue.length > 1) setBatchSnapshot(p)
+    try {
+      for (const file of queue) {
+        const parsed = await new Promise(resolve => {
+          const reader = new FileReader()
+          reader.onload = event => resolve(parseSbom(event.target.result))
+          reader.onerror = () => resolve(null)
+          reader.readAsText(file)
+        })
+        if (!parsed) console.warn('[wolfee][sbom-tab] local SBOM parse failed, fallback to backend ingest')
+        await executeDirectScan(file, parsed)
+      }
+    } finally {
+      if (queue.length > 1) setBatchSnapshot(null)
     }
-    reader.readAsText(file)
   }
 
-  const pkgCount    = p.pkgs || 0
+  const pkgCount    = visibleP.pkgs || 0
   const totalCves   = pView.t || 0
   const projectGate = pView.gate
-  const summary     = p.importSummary
+  const summary     = visibleP.importSummary
 
   const SummaryPanel = null
 
@@ -527,7 +544,7 @@ export default function ProjectDetail({ store, pid, onBack }) {
       <div className="detail-head">
         <div>
 		  <div className="detail-name" style={{display:'flex',alignItems:'center',gap:10}}>
-			{p.name}
+			{visibleP.name}
 			<label className="branch-switcher" title="Project branch">
 			  <svg className="branch-switcher__icon" viewBox="0 0 16 16" aria-hidden="true">
 				<circle cx="4" cy="3" r="1.7"/><circle cx="4" cy="13" r="1.7"/><circle cx="12" cy="5" r="1.7"/>
@@ -553,27 +570,33 @@ export default function ProjectDetail({ store, pid, onBack }) {
 			</label>
 		  </div>
           <div className="detail-meta">
-            {p.pkgs > 0
-              ? `${p.pkgs} packages${scans.length > 0 ? ` · ${scans.length} scan${scans.length>1?'s':''}` : ''}`
+            {visibleP.pkgs > 0
+              ? `${visibleP.pkgs} packages${scans.length > 0 ? ` · ${scans.length} scan${scans.length>1?'s':''}` : ''}`
               : 'No SBOM yet'}
           </div>
         </div>
         <div style={{display:'flex',gap:8,alignItems:'center'}}>
           {err && <span title={err} style={{fontSize:11,color:'var(--crit)',maxWidth:420,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{err}</span>}
-          {scanStatus && !err && <span style={{fontSize:11,color:'var(--sub)',fontStyle:'italic'}}>{scanStatus}</span>}
-          {scanning
+          {!batchSnapshot && scanning
             ? <button className="btn btn-outline" onClick={() => { abortRef.current?.abort(); cancelScan(pid); setScanStatus('') }}>
                 <span className="spin-ico">↻</span> Cancel
               </button>
-            : <button className="btn btn-accent" disabled={!apiId || !p.components?.length} onClick={executeRescan}>↗ Re-scan</button>
-          }
-          <button
+             : <ActionButton
+                 className="btn btn-accent"
+                 permission="BOM_UPLOAD"
+                 can={auth?.can}
+                  disabled={!apiId || !visibleP.components?.length}
+                  disabledReason={!visibleP.components?.length ? 'Upload an SBOM before rescanning' : undefined}
+                 onClick={executeRescan}
+               >↗ Re-scan</ActionButton>
+           }
+          {auth?.can?.('PORTFOLIO_MANAGEMENT') && <ActionButton
             className="btn"
-            onClick={() => { if (confirm(`Delete project "${p.name}"? This cannot be undone.`)) { deleteProject(pid); onBack() } }}
+            permission="PORTFOLIO_MANAGEMENT"
+            can={auth.can}
+            onClick={() => setDeleteOpen(true)}
             style={{background:'transparent',border:'1px solid rgba(224,40,74,.3)',color:'var(--crit)'}}
-            onMouseEnter={e=>{e.currentTarget.style.background='rgba(224,40,74,.08)'}}
-            onMouseLeave={e=>{e.currentTarget.style.background='transparent'}}
-          >✕ Delete</button>
+          >✕ Delete</ActionButton>}
         </div>
       </div>
 
@@ -595,11 +618,11 @@ export default function ProjectDetail({ store, pid, onBack }) {
         <div className={`dtab-section${tab===0?' on':''}`}>
           <div className="pg"><Overview project={pView} active={tab===0}/></div>
         </div>
-        <div className={`dtab-section${tab===1?' on':''}`}>
-          <div className="pg"><SbomTab project={pView} onDeleteScan={(scanIdx) => deleteScan(pid, scanIdx)} onImport={handleImportFile} onLoadHistory={loadHistory} historyLoading={historyLoading}/></div>
+          <div className={`dtab-section${tab===1?' on':''}`}>
+          <div className="pg"><SbomTab project={pView} auth={auth} onDeleteScan={(scanIdx) => deleteScan(pid, scanIdx)} onImport={handleImportFile}/></div>
         </div>
         <div className={`dtab-section${tab===2?' on':''}`}>
-			{tab === 2 && <div className="pg"><ImagesTab projectUuid={apiId} projectId={pid} branch={selectedBranch} store={store}/></div>}
+			{tab === 2 && <div className="pg"><ImagesTab projectUuid={apiId} projectId={pid} branch={selectedBranch} store={store} auth={auth}/></div>}
         </div>
         <div className={`dtab-section${tab===3?' on':''}`}>
           <div className="pg"><VulnsTab project={pView} allProjects={projects} store={store}/></div>
@@ -608,12 +631,22 @@ export default function ProjectDetail({ store, pid, onBack }) {
           {tab === 4 && <div className="pg"><DepsTab project={pView}/></div>}
         </div>
         <div className={`dtab-section${tab===5?' on':''}`}>
-          {tab === 5 && <div className="pg"><TriageView projectId={pid} projectUuid={apiId} store={store}/></div>}
+          {tab === 5 && <div className="pg"><TriageView projectId={pid} projectUuid={apiId} store={store} auth={auth}/></div>}
         </div>
         <div className={`dtab-section${tab===6?' on':''}`}>
           {tab === 6 && <ProjectSettings projectUuid={apiId} branches={branches} selectedBranch={selectedBranch} onBranchDeleted={handleBranchDeleted} onDirtyChange={setSettingsDirty}/>}
         </div>
       </div>
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete project?"
+        message={`Delete “${visibleP.name}”? This cannot be undone.`}
+        confirmLabel="Delete project"
+        danger
+        busy={deleting}
+        onCancel={() => { if (!deleting) setDeleteOpen(false) }}
+        onConfirm={() => runDelete().catch(error => setErr(error.message))}
+      />
     </div>
   )
 }

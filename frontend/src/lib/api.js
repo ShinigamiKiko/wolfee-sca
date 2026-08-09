@@ -473,10 +473,10 @@ async function authReq(url, opts = {}) {
   return res.json()
 }
 
-export function login(username, password) {
+export function login(username, password, remember = false) {
   return authReq('/api/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, remember }),
   })
 }
 

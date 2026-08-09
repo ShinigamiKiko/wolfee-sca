@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react'
 import {
   adminListUsers, adminCreateUser, adminUpdateUser, adminDeleteUser,
 } from '../../lib/api'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
 
 export default function UsersTab({ auth, permissions, teams, onTeamsChanged }) {
   const [users, setUsers] = useState(null)
   const [expanded, setExpanded] = useState(null)
   const [creating, setCreating] = useState(false)
   const [err, setErr] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const load = () => {
     adminListUsers()
@@ -17,6 +21,19 @@ export default function UsersTab({ auth, permissions, teams, onTeamsChanged }) {
   useEffect(load, [])
 
   const onSaved = () => { setErr(''); load(); onTeamsChanged() }
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleteBusy(true)
+    try {
+      await adminDeleteUser(deleteTarget.id)
+      setDeleteTarget(null)
+      onSaved()
+    } catch (ex) {
+      setErr(ex.message)
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
 
   if (users === null) return <div className="admin-loading">Loading users…</div>
 
@@ -25,9 +42,9 @@ export default function UsersTab({ auth, permissions, teams, onTeamsChanged }) {
       {err && <div className="login-err">{err}</div>}
 
       <div className="admin-toolbar">
-        <button className="btn btn-accent" onClick={() => setCreating(c => !c)}>
+        <ActionButton className="btn btn-accent" onClick={() => setCreating(c => !c)}>
           {creating ? 'Cancel' : '+ New User'}
-        </button>
+        </ActionButton>
       </div>
 
       {creating && (
@@ -45,7 +62,7 @@ export default function UsersTab({ auth, permissions, teams, onTeamsChanged }) {
         </div>
         {users.map(u => (
           <div key={u.id}>
-            <div className="admin-row" onClick={() => setExpanded(expanded === u.id ? null : u.id)}>
+            <div className="admin-row" onClick={() => setExpanded(expanded === u.id ? null : u.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setExpanded(expanded === u.id ? null : u.id) } }} role="button" tabIndex={0}>
               <span>
                 <b>{u.username}</b>
                 {u.fullname && <span className="admin-dim"> — {u.fullname}</span>}
@@ -68,11 +85,22 @@ export default function UsersTab({ auth, permissions, teams, onTeamsChanged }) {
                 teams={teams}
                 onSaved={onSaved}
                 onError={setErr}
+                onDeleteRequest={setDeleteTarget}
               />
             )}
           </div>
         ))}
       </div>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete user?"
+        message={deleteTarget ? `Delete “${deleteTarget.username}”? This cannot be undone.` : ''}
+        confirmLabel="Delete user"
+        danger
+        busy={deleteBusy}
+        onCancel={() => { if (!deleteBusy) setDeleteTarget(null) }}
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }
@@ -125,7 +153,7 @@ function CreateUserForm({ permissions, teams, onDone, onError }) {
   )
 }
 
-function UserEditor({ user, self, permissions, teams, onSaved, onError }) {
+function UserEditor({ user, self, permissions, teams, onSaved, onError, onDeleteRequest }) {
   const [perms, setPerms] = useState(user.permissions || [])
   const [teamIds, setTeamIds] = useState(() =>
     teams.filter(t => (user.teams || []).includes(t.name)).map(t => t.id))
@@ -148,15 +176,7 @@ function UserEditor({ user, self, permissions, teams, onSaved, onError }) {
   }
 
   const remove = async () => {
-    if (!window.confirm(`Delete user "${user.username}"?`)) return
-    setBusy(true)
-    try {
-      await adminDeleteUser(user.id)
-      onSaved()
-    } catch (ex) {
-      onError(ex.message)
-      setBusy(false)
-    }
+    onDeleteRequest?.(user)
   }
 
   return (
@@ -182,8 +202,8 @@ function UserEditor({ user, self, permissions, teams, onSaved, onError }) {
         </div>
       </div>
       <div className="admin-editor__acts">
-        {!self && <button className="btn btn-danger" disabled={busy} onClick={remove}>Delete</button>}
-        <button className="btn btn-accent" disabled={busy} onClick={save}>Save changes</button>
+        {!self && <ActionButton className="btn btn-danger" loading={busy} onClick={remove}>Delete</ActionButton>}
+        <ActionButton className="btn btn-accent" loading={busy} onClick={save}>Save changes</ActionButton>
       </div>
     </div>
   )

@@ -9,6 +9,8 @@ import { BG, COL } from '../Vulns/utils'
 import DotMenu from '../Vulns/DotMenu'
 import TriageModal from '../Vulns/TriageModal'
 import VulnDetail from './VulnDetail'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
 
 const PAGE_SIZES = [30, 60, 100]
 const SEV_ORDER = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN']
@@ -403,7 +405,7 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
   )
 }
 
-export default function ImagesTab({ projectUuid, projectId, branch, store }) {
+export default function ImagesTab({ projectUuid, projectId, branch, store, auth }) {
   const [scans, setScans] = useState([])
   const [loadErr, setLoadErr] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -412,6 +414,8 @@ export default function ImagesTab({ projectUuid, projectId, branch, store }) {
   const [pageSize, setPageSize] = useState(30)
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const [latest, setLatest] = useState(null)
   const [localTriaged, setLocalTriaged] = useState([])
   const fileRef = useRef(null)
@@ -510,13 +514,17 @@ export default function ImagesTab({ projectUuid, projectId, branch, store }) {
     }
   }
 
-  const onDelete = async (id) => {
-    if (!confirm('Delete this image scan?')) return
+  const onDelete = async () => {
+    if (!deleteTarget) return
+    setDeleteBusy(true)
     try {
-      await deleteImageScan(id)
-      setScans(prev => prev.filter(s => s.id !== id))
+      await deleteImageScan(deleteTarget.id)
+      setScans(prev => prev.filter(s => s.id !== deleteTarget.id))
+      setDeleteTarget(null)
     } catch (e) {
       setErr(`Delete failed: ${e.message || e}`)
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
@@ -557,9 +565,7 @@ export default function ImagesTab({ projectUuid, projectId, branch, store }) {
         {err && <span style={{fontSize:11,color:'var(--crit)'}}>{err}</span>}
         {loadErr && <span style={{fontSize:11,color:'var(--crit)'}}>{loadErr}</span>}
         <input ref={fileRef} type="file" accept=".json,application/json" multiple style={{display:'none'}} onChange={handleFile}/>
-        <button className="btn btn-accent" onClick={() => fileRef.current?.click()} disabled={busy || !projectUuid}>
-          {busy ? 'Importing…' : '↑ Import image scan'}
-        </button>
+        <ActionButton className="btn btn-accent" loading={busy} disabled={!projectUuid} onClick={() => fileRef.current?.click()}>↑ Import image scan</ActionButton>
       </div>
 
       {loading ? (
@@ -603,7 +609,7 @@ export default function ImagesTab({ projectUuid, projectId, branch, store }) {
                 ))}
                 <span style={{justifySelf:'center',fontFamily:'var(--mono)',fontWeight:800,fontSize:12}}>{sev.ALL}</span>
                 <button
-                  onClick={(e) => { e.stopPropagation(); onDelete(s.id) }}
+                  onClick={(e) => { e.stopPropagation(); setDeleteTarget(s) }}
                   title="Delete image scan"
                   style={{background:'transparent',border:'none',cursor:'pointer',color:'var(--dim)',fontSize:14}}
                   onMouseEnter={e=>e.currentTarget.style.color='var(--crit)'}
