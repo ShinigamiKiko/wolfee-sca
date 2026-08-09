@@ -1,4 +1,6 @@
 
+import ActionButton from '../../components/ActionButton'
+
 const AVATAR_COLORS = ['blue', 'green', 'orange', 'purple']
 
 function initials(name) {
@@ -15,7 +17,7 @@ function avatarColor(name) {
   return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length]
 }
 
-export default function TriageTab({ entries, onRemove }) {
+export default function TriageTab({ entries, onRemove, canRemove = true, removing = false }) {
   if (!entries.length) return (
     <div className="triage-tab">
       <div className="triage-tab__empty">
@@ -76,13 +78,16 @@ export default function TriageTab({ entries, onRemove }) {
               )}
             </div>
 
-            <button
+            <ActionButton
               className="btn btn-outline"
+              permission="VULNERABILITY_ANALYSIS"
+              can={() => canRemove}
+              loading={removing}
               style={{height:26,padding:'0 10px',fontSize:11}}
               onClick={() => onRemove({ vulnId: e.vulnId, pkg: e.pkg, ver: e.ver })}
             >
               Remove
-            </button>
+            </ActionButton>
 
           </div>
         )

@@ -27,7 +27,7 @@ type UserDTO struct {
 }
 
 type LoginResult struct {
-	Token               string  `json:"token"`
+	Token               string  `json:"token,omitempty"`
 	ForcePasswordChange bool    `json:"forcePasswordChange"`
 	User                UserDTO `json:"user"`
 }

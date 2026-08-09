@@ -10,7 +10,7 @@ self-hosted alternative to Dependency-Track).
   clients → │  ingress / reverse proxy (TLS, CORS, XFF)             │
   (HTTPS)   │        │                    │                          │
             │        ▼                    ▼                          │
-            │   frontend :80         backend :4000                  │
+            │   frontend :8085       backend :4000                  │
             │   (React + nginx)  ──▶  (Go API + worker)             │
             │                              │                         │
             │                              ▼                         │
@@ -57,7 +57,9 @@ Optional but recommended:
 | `WOLFEE_RATELIMIT_ENABLED` | `true` | Master switch for per-IP rate limiting. |
 | `WOLFEE_LOGIN_RATE_PER_MIN` | `20` | Login attempts/min per IP (brute-force guard). |
 | `WOLFEE_BOM_RATE_PER_MIN` | `120` | BOM uploads/min per IP. |
-| `WOLFEE_TRUST_PROXY` | `true` | Use `X-Forwarded-For` as client IP (keep `true` behind an ingress). |
+| `WOLFEE_TRUST_PROXY` | `false` | Use `X-Forwarded-For` as client IP; set `true` only behind a trusted ingress. |
+| `WOLFEE_CORS_ORIGINS` | — | Comma-separated allowed browser origins; leave empty for same-origin frontend. |
+| `WOLFEE_COOKIE_SECURE` | auto | Force `Secure` on auth/CSRF cookies when HTTPS is terminated upstream. |
 
 Deprecated: the global `API_KEY` superuser key. Leave it **empty** and create
 team-scoped API keys in *Settings → API Keys* instead.
@@ -74,8 +76,8 @@ of minutes on a cold image. Migrations run automatically at startup.
 
 ## 3. Reverse proxy / TLS
 
-The stack listens on host ports `80` (frontend) and `4000` (backend). Front it
-with your ingress. Minimal nginx example:
+The stack listens on host ports `8085` (frontend) and localhost-only `4000`
+(backend). Front it with your ingress. Minimal nginx example:
 
 ```nginx
 server {
@@ -90,9 +92,9 @@ server {
     client_max_body_size 25m;
 
     # Frontend (nginx already proxies /api → backend inside the compose net,
-    # so a single upstream to :80 is enough for the bundled stack).
+    # so a single upstream to :8085 is enough for the bundled stack).
     location / {
-        proxy_pass http://127.0.0.1:80;
+        proxy_pass http://127.0.0.1:8085;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;  # required
@@ -107,9 +109,9 @@ server {                       # HTTP → HTTPS redirect
 }
 ```
 
-CORS: the backend currently returns a permissive `Access-Control-Allow-Origin`.
-If you expose the API on a separate origin, restrict allowed origins at the
-ingress.
+CORS is disabled by default for same-origin frontend/API traffic. If the API is
+exposed on a separate origin, set `WOLFEE_CORS_ORIGINS` to an explicit
+comma-separated allow-list.
 
 ## 4. Backups
 
@@ -153,7 +155,7 @@ by checking out the previous tag and restoring the pre-upgrade dump.
 |----------|-----|
 | `GET /health/live` | Liveness — process is up (ignores warmup). |
 | `GET /health/ready` | Readiness — vuln indexes warmed + DB reachable. Gate traffic on this. |
-| `GET /metrics` | Prometheus exposition. **Not authenticated** — restrict at the network layer to your scrape job. |
+| `GET /metrics` | Prometheus exposition. Requires `SYSTEM_CONFIGURATION` auth. |
 
 ## 7. Notifications (chat webhook)
 

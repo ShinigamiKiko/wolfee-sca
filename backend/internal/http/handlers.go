@@ -73,6 +73,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/auth/login", loginRL.wrap(h.handleLogin))
 	r("/api/v1/auth/change-password", "", h.handleChangePassword)
 	r("/api/v1/auth/me", "", h.handleMe)
+	r("/api/v1/auth/logout", "", h.handleLogout)
 
 	r("/api/v1/admin/users", auth.AccessManagement, h.handleAdminUsers)
 	r("/api/v1/admin/users/", auth.AccessManagement, h.handleAdminUserByID)
@@ -88,5 +89,5 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/health/live", h.handleHealthLive)
 	mux.HandleFunc("/health/ready", h.handleHealthReady)
 
-	mux.HandleFunc("/metrics", h.handleMetrics)
+	mux.HandleFunc("/metrics", h.auth(auth.SystemConfiguration, h.handleMetrics))
 }

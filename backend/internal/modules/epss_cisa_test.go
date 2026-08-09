@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestGetCisaKEV_NoNetworkWhenExternalDisabled(t *testing.T) {
@@ -21,7 +22,7 @@ func TestGetCisaKEV_NoNetworkWhenExternalDisabled(t *testing.T) {
 
 	cisaMu.Lock()
 	oldSet, oldTS := cisaSet, cisaTS
-	cisaSet, cisaTS = nil, cisaTS
+	cisaSet, cisaTS = nil, time.Time{}
 	cisaMu.Unlock()
 	defer func() {
 		cisaMu.Lock()

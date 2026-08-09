@@ -1,15 +1,23 @@
 import { useId, useState, useEffect } from 'react'
 import Pagination, { paginate } from '../../components/Pagination'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { useAsyncAction } from '../../hooks/useAsyncAction'
 
 const PAGE_SIZE_OPTIONS = [30, 60, 100]
 const DEFAULT_PAGE_SIZE = 30
 
-export default function ProjectList({ store, onOpen }) {
+export default function ProjectList({ store, onOpen, auth }) {
   const { projects, loading, loadErr, deleteProject } = store
   const listId = useId()
   const total = projects.length
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const { run: runDelete, pending: deleting } = useAsyncAction(async project => {
+    await deleteProject(project.id)
+    setDeleteTarget(null)
+  })
 
   useEffect(() => {
     const maxPage = Math.max(1, Math.ceil(total / pageSize))
@@ -77,6 +85,9 @@ export default function ProjectList({ store, onOpen }) {
                 className="prow"
                 style={{ animationDelay:`${i*.05}s` }}
                 onClick={() => onOpen(p.id)}
+                onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); onOpen(p.id) } }}
+                role="button"
+                tabIndex={0}
               >
                 <div>
                   <div className="prow-name" style={{display:'flex',alignItems:'center',gap:8}}>
@@ -89,7 +100,14 @@ export default function ProjectList({ store, onOpen }) {
                 </div>
                 <div style={{ display:'flex', gap:4, flexWrap:'wrap' }}>{sevBadges}</div>
                 <div className="prow-acts" onClick={e => e.stopPropagation()}>
-                  <button className="act-btn" onClick={() => confirm(`Delete "${p.name}"?`) && deleteProject(p.id)} title="Delete">✕</button>
+                  {auth?.can?.('PORTFOLIO_MANAGEMENT') && <ActionButton
+                    className="act-btn"
+                    permission="PORTFOLIO_MANAGEMENT"
+                    can={auth.can}
+                    onClick={() => setDeleteTarget(p)}
+                    title="Delete project"
+                    aria-label={`Delete ${p.name}`}
+                  >✕</ActionButton>}
                 </div>
               </div>
             )
@@ -114,6 +132,16 @@ export default function ProjectList({ store, onOpen }) {
         />
         </>
       )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete project?"
+        message={deleteTarget ? `Delete “${deleteTarget.name}”? This cannot be undone.` : ''}
+        confirmLabel="Delete project"
+        danger
+        busy={deleting}
+        onCancel={() => { if (!deleting) setDeleteTarget(null) }}
+        onConfirm={() => runDelete(deleteTarget).catch(() => {})}
+      />
     </div>
   )
 }

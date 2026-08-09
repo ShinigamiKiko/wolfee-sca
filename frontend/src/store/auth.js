@@ -33,15 +33,15 @@ export function useAuth() {
 
   const login = useCallback(async (username, password, remember = true) => {
     const res = await apiLogin(username, password)
-    setToken(res.token, remember)
+    setToken()
     setUser(res.user)
     setForcePasswordChange(!!res.forcePasswordChange)
     return res
   }, [])
 
   const logout = useCallback(() => {
-    clearToken()
-    window.location.href = '/'
+    fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' })
+      .finally(() => { clearToken(); window.location.href = '/' })
   }, [])
 
   const changePassword = useCallback(async (current, next) => {

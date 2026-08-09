@@ -125,10 +125,12 @@ function AppShell({ auth }) {
             <Dashboard store={store} onOpen={openProject}/>
           </div>
           <div className={`page${page==='list'?' active':''}`}>
-            <ProjectList store={store} onOpen={openProject}/>
+              <ProjectList store={store} onOpen={openProject} auth={auth}/>
           </div>
           <div className={`page${page==='detail'?' active':''}`}>
-            {page==='detail' && <ProjectDetail key={cid} store={store} pid={cid} onBack={goBack}/>}
+            {page === 'detail' && (
+              <ProjectDetail key={cid} store={store} pid={cid} onBack={goBack} auth={auth}/>
+            )}
           </div>
           <div className={`page${page==='vulns'?' active page--flex':''}`}>
             <VulnsGlobal store={store}/>

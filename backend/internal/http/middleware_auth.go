@@ -19,6 +19,11 @@ func (h *Handler) authenticate(r *http.Request) (*auth.Principal, error) {
 		}
 	}
 	if cred == "" {
+		if cookie, err := r.Cookie(sessionCookieName); err == nil {
+			cred = cookie.Value
+		}
+	}
+	if cred == "" {
 		return nil, errUnauthorized
 	}
 
@@ -58,12 +63,24 @@ func (h *Handler) auth(required auth.Permission, next http.HandlerFunc) http.Han
 			writeError(w, r, 403, "password change required")
 			return
 		}
+		if p.UserID != 0 && !p.IsAPIKey && cookieAuthentication(r) && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && !validCSRF(r) {
+			writeError(w, r, 403, "CSRF token required")
+			return
+		}
 		if required != "" && !p.Has(required) {
 			writeError(w, r, 403, "permission "+string(required)+" required")
 			return
 		}
 		next(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 	}
+}
+
+func cookieAuthentication(r *http.Request) bool {
+	if r.Header.Get("X-Api-Key") != "" || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return false
+	}
+	_, err := r.Cookie(sessionCookieName)
+	return err == nil
 }
 
 func (h *Handler) WrapAuth(perm auth.Permission, next http.HandlerFunc) http.HandlerFunc {

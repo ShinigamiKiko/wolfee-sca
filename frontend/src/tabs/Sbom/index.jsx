@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import VulnPanel from '../../components/VulnPanel'
 import ScanRow from './ScanRow'
 import { BG, COL, buildChain, cveOf, getLicense, licenseRisk, normSeverity } from './helpers'
+import ActionButton from '../../components/ActionButton'
+import ConfirmDialog from '../../components/ConfirmDialog'
 
 const detailBackBtnStyle = { marginBottom:18, lineHeight:1 }
 const detailBackArrowStyle = { display:'inline-flex', alignItems:'center', justifyContent:'center', transform:'translateY(-1px)' }
@@ -145,7 +147,7 @@ function Section({ kind, items, scanDone, defaultOpen, onSelect, onRemove }) {
   if (!items.length) return null
   return (
     <div style={{background:'var(--white)',border:'1px solid var(--border)',borderRadius:'var(--r2)',overflow:'hidden',marginBottom:8}}>
-      <div onClick={() => setOpen(o=>!o)} style={{display:'flex',alignItems:'center',gap:11,padding:'13px 18px',cursor:'pointer',userSelect:'none',transition:'background .12s',background:open?`color-mix(in srgb,${accent} 6%,transparent)`:'var(--white)',borderLeft:`3px solid ${open?accent:'transparent'}`}}
+      <div onClick={() => setOpen(o=>!o)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setOpen(o => !o) } }} role="button" tabIndex={0} style={{display:'flex',alignItems:'center',gap:11,padding:'13px 18px',cursor:'pointer',userSelect:'none',transition:'background .12s',background:open?`color-mix(in srgb,${accent} 6%,transparent)`:'var(--white)',borderLeft:`3px solid ${open?accent:'transparent'}`}}
         onMouseEnter={e=>e.currentTarget.style.background=open?`color-mix(in srgb,${accent} 6%,transparent)`:'var(--bg)'}
         onMouseLeave={e=>e.currentTarget.style.background=open?`color-mix(in srgb,${accent} 6%,transparent)`:'var(--white)'}
       >
@@ -171,7 +173,7 @@ function Section({ kind, items, scanDone, defaultOpen, onSelect, onRemove }) {
             const li = licenseRisk(lic)
             const purlType = c.purl?.match(/^pkg:([^/]+)/)?.[1]?.toUpperCase()||'—'
             return (
-              <div key={i} onClick={()=>onSelect(item)} style={{display:'grid',gridTemplateColumns:`${cols} 28px`,gap:8,padding:'10px 18px',borderBottom:i<items.length-1?'1px solid var(--border)':'none',cursor:'pointer',alignItems:'center',transition:'background .1s'}}
+              <div key={i} onClick={()=>onSelect(item)} onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); onSelect(item) } }} role="button" tabIndex={0} style={{display:'grid',gridTemplateColumns:`${cols} 28px`,gap:8,padding:'10px 18px',borderBottom:i<items.length-1?'1px solid var(--border)':'none',cursor:'pointer',alignItems:'center',transition:'background .1s'}}
                 onMouseEnter={e=>e.currentTarget.style.background='var(--bg)'}
                 onMouseLeave={e=>e.currentTarget.style.background=''}
               >
@@ -299,34 +301,32 @@ function SbomView({ project: p, onBack }) {
   )
 }
 
-export default function SbomTab({ project: p, onDeleteScan, onImport, onLoadHistory, historyLoading }) {
+export default function SbomTab({ project: p, auth, onDeleteScan, onImport }) {
   const [openScanIdx, setOpenScanIdx] = useState(null)
+  const [deleteScanIdx, setDeleteScanIdx] = useState(null)
   const fileRef = useRef(null)
 
   const scans = p.scans || []
 
   const handleFile = (e) => {
-    const file = e.target.files?.[0]
+    const files = Array.from(e.target.files || [])
     e.target.value = ''
-    if (!file) return
-    onImport?.(file)
+    if (!files.length) return
+    onImport?.(files)
   }
 
   const ImportButton = (
     <>
-      <input ref={fileRef} type="file" accept=".json" style={{display:'none'}} onChange={handleFile}/>
-      <button className="btn btn-accent" onClick={() => fileRef.current?.click()}>↑ Import SBOM</button>
+       <input ref={fileRef} type="file" accept=".json,.sbom,application/json" multiple style={{display:'none'}} onChange={handleFile}/>
+       <ActionButton className="btn btn-accent" permission="BOM_UPLOAD" can={auth?.can} onClick={() => fileRef.current?.click()}>↑ Import SBOM</ActionButton>
     </>
   )
 
   if (!p.components?.length && !scans.length) return (
     <div>
-      <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',marginBottom:14,flexWrap:'wrap'}}>
-        <div>{ImportButton}</div>
-        <button className="btn btn-outline" onClick={onLoadHistory} disabled={historyLoading}>
-          {historyLoading ? 'Loading history…' : 'View scan history'}
-        </button>
-      </div>
+       <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',marginBottom:14,flexWrap:'wrap'}}>
+         <div>{ImportButton}</div>
+       </div>
       <div style={{padding:'60px',textAlign:'center',fontSize:12,color:'var(--dim)',background:'var(--white)',border:'1px solid var(--border)',borderRadius:'var(--r2)'}}>
         No SBOM yet — click <b>↑ Import SBOM</b> to upload a CycloneDX or SPDX JSON
       </div>
@@ -360,11 +360,6 @@ export default function SbomTab({ project: p, onDeleteScan, onImport, onLoadHist
 
   return (
     <div>
-      <div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}>
-        <button className="btn btn-outline" onClick={onLoadHistory} disabled={historyLoading}>
-          {historyLoading ? 'Loading history…' : 'View scan history'}
-        </button>
-      </div>
       {scans.length > 0 && (() => {
         const latest      = scans[scans.length - 1]
         const latestComps = latest.components || []
@@ -424,14 +419,22 @@ export default function SbomTab({ project: p, onDeleteScan, onImport, onLoadHist
               isLatest={isLatest}
               prevScan={prevScan}
               onClick={() => setOpenScanIdx(idx)}
-              onDelete={() => {
-                if (!confirm('Delete this SBOM scan? This action cannot be undone.')) return
-                onDeleteScan?.(idx)
-              }}
+              onDelete={auth?.can?.('PORTFOLIO_MANAGEMENT') ? () => {
+                setDeleteScanIdx(idx)
+              } : undefined}
             />
           )
         })}
       </div>
+      <ConfirmDialog
+        open={deleteScanIdx !== null}
+        title="Delete SBOM scan?"
+        message="This removes the stored scan snapshot and its findings. This action cannot be undone."
+        confirmLabel="Delete scan"
+        danger
+        onCancel={() => setDeleteScanIdx(null)}
+        onConfirm={() => { onDeleteScan?.(deleteScanIdx); setDeleteScanIdx(null) }}
+      />
     </div>
   )
 }
