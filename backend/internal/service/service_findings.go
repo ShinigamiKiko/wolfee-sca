@@ -145,8 +145,13 @@ func (s *Service) GetBranchQualityGate(ctx context.Context, projectUUID, branchR
 			ComponentVersion: finding.ComponentVersion,
 			Severity:         finding.Vulnerability.Severity,
 			PolicyWhy:        finding.PolicyWhy,
+			Source:           "sbom",
 		})
 	}
+	if err := s.applyImageScansToGate(ctx, projectUUID, branch.UUID, &result); err != nil {
+		return domain.BranchQualityGate{}, err
+	}
+
 	sort.SliceStable(result.Findings, func(i, j int) bool {
 		left, right := result.Findings[i], result.Findings[j]
 		leftRank, rightRank := qualityGateSeverityRank(left.Severity), qualityGateSeverityRank(right.Severity)
@@ -159,6 +164,67 @@ func (s *Service) GetBranchQualityGate(ctx context.Context, projectUUID, branchR
 		return left.VulnerabilityID < right.VulnerabilityID
 	})
 	return result, nil
+}
+
+// applyImageScansToGate folds container reports into the branch verdict. Only
+// the newest report per image is considered: images are re-uploaded on every
+// build, and counting superseded reports would keep a branch red long after the
+// image was rebuilt.
+func (s *Service) applyImageScansToGate(ctx context.Context, projectUUID, branchUUID string, result *domain.BranchQualityGate) error {
+	if s.stores.ImageScans == nil {
+		return nil
+	}
+	scans, err := s.stores.ImageScans.ListByBranch(ctx, projectUUID, branchUUID)
+	if err != nil {
+		return err
+	}
+
+	seen := make(map[string]bool, len(scans))
+	for _, scan := range scans {
+		// ListByBranch is ordered newest first, so the first row per image wins.
+		if seen[scan.Image] {
+			continue
+		}
+		seen[scan.Image] = true
+		result.ImageScans++
+		result.ImageVulnsTotal += scan.Counts.Total
+		result.Critical += scan.Counts.Critical
+		result.High += scan.Counts.High
+		result.Medium += scan.Counts.Medium
+		result.Low += scan.Counts.Low
+		result.Unassigned += scan.Counts.Unknown
+
+		if !strings.EqualFold(scan.Gate, "block") {
+			continue
+		}
+		result.Gate = "block"
+		result.Pipeline = "failed"
+
+		// The list query omits the report body; fetch it only for the images
+		// that actually block, so a green branch stays a cheap query.
+		full, err := s.stores.ImageScans.GetByID(ctx, scan.UUID)
+		if err != nil || full == nil {
+			result.ImageBlockingVulns += scan.BlockingVulns
+			continue
+		}
+		for _, v := range full.Vulnerabilities {
+			if !strings.EqualFold(v.Gate, "block") {
+				continue
+			}
+			result.ImageBlockingVulns++
+			result.Blockers = append(result.Blockers, domain.BranchQualityGateBlocker{
+				FindingUUID:      full.UUID,
+				VulnerabilityID:  firstNonEmpty(v.ID, v.CVE),
+				ComponentName:    v.PkgName,
+				ComponentVersion: v.PkgVersion,
+				Severity:         v.Severity,
+				PolicyWhy:        v.PolicyWhy,
+				Source:           "image",
+				Image:            full.Image,
+			})
+		}
+	}
+	return nil
 }
 
 func (s *Service) GetFindingsByBOM(ctx context.Context, bomUUID string) ([]domain.Finding, error) {
