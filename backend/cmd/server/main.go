@@ -293,6 +293,7 @@ func buildStores(ctx context.Context, cfg config.Config, logger *log.Logger) (se
 		Jobs:          repository.NewPgJobRepo(pool),
 		Rules:         repository.NewPgRulesRepo(pool),
 		ImageScans:    repository.NewPgImageScanRepo(pool),
+		PortfolioGate: repository.NewPgPortfolioGateRepo(pool),
 		Users:         repository.NewPgUserRepo(pool),
 		Teams:         repository.NewPgTeamRepo(pool),
 		APIKeys:       repository.NewPgAPIKeyRepo(pool),

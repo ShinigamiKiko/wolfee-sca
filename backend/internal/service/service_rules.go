@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"sca-go/internal/domain"
@@ -42,7 +43,36 @@ func (s *Service) SaveProjectRules(ctx context.Context, projectUUID string, cfg 
 	if err := s.checkProjectPermission(ctx, projectUUID, domain.ProjectManagePolicy); err != nil {
 		return err
 	}
-	return s.stores.Rules.SaveForProject(ctx, projectUUID, cfg)
+	if err := s.stores.Rules.SaveForProject(ctx, projectUUID, cfg); err != nil {
+		return err
+	}
+	s.reevaluateImageScans(ctx, projectUUID, cfg)
+	return nil
+}
+
+// reevaluateImageScans re-scores stored container reports against the current
+// rules. SBOM findings get this for free through a rescan of the stored BOM;
+// image reports have no equivalent, so without this a triaged CVE would keep
+// showing BLOCKED until someone re-uploaded the report by hand.
+func (s *Service) reevaluateImageScans(ctx context.Context, projectUUID string, cfg domain.RulesConfig) {
+	if s.stores.ImageScans == nil {
+		return
+	}
+	scans, err := s.stores.ImageScans.ListByProject(ctx, projectUUID)
+	if err != nil {
+		fmt.Printf("[rules] image re-evaluation skipped project=%s err=%v\n", projectUUID, err)
+		return
+	}
+	for _, meta := range scans {
+		full, err := s.stores.ImageScans.GetByID(ctx, meta.UUID)
+		if err != nil || full == nil {
+			continue
+		}
+		s.evaluateImageGate(full, cfg)
+		if err := s.stores.ImageScans.Save(ctx, *full); err != nil {
+			fmt.Printf("[rules] image re-evaluation failed scan=%s err=%v\n", full.UUID, err)
+		}
+	}
 }
 
 type TriageRequest struct {
@@ -95,7 +125,11 @@ func (s *Service) AddTriage(ctx context.Context, projectUUID string, req TriageR
 	}
 	cfg.Ignores = append(filtered, entry)
 
-	return s.stores.Rules.SaveForProject(ctx, projectUUID, cfg)
+	if err := s.stores.Rules.SaveForProject(ctx, projectUUID, cfg); err != nil {
+		return err
+	}
+	s.reevaluateImageScans(ctx, projectUUID, cfg)
+	return nil
 }
 
 func (s *Service) RemoveTriage(ctx context.Context, projectUUID, vulnID, pkg, ver string) error {
@@ -114,7 +148,11 @@ func (s *Service) RemoveTriage(ctx context.Context, projectUUID, vulnID, pkg, ve
 		}
 	}
 	cfg.Ignores = filtered
-	return s.stores.Rules.SaveForProject(ctx, projectUUID, cfg)
+	if err := s.stores.Rules.SaveForProject(ctx, projectUUID, cfg); err != nil {
+		return err
+	}
+	s.reevaluateImageScans(ctx, projectUUID, cfg)
+	return nil
 }
 
 func (s *Service) ListTriage(ctx context.Context, projectUUID string) ([]domain.IgnoreEntry, error) {

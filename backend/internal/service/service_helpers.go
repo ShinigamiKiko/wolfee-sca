@@ -185,6 +185,19 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+// isOSPackagePurl reports whether a purl describes an operating-system package.
+// Those belong to a container report, not to a dependency SBOM, and the scanner
+// deliberately does not resolve them here.
+func isOSPackagePurl(purl string) bool {
+	rest := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(purl)), "pkg:")
+	for _, prefix := range []string{"deb/", "rpm/", "apk/", "alpm/"} {
+		if strings.HasPrefix(rest, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func parsePurl(purl string) (system, name, version string, ok bool) {
 	if !strings.HasPrefix(purl, "pkg:") {
 		return "", "", "", false

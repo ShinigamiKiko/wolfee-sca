@@ -62,6 +62,7 @@ type dtComponent struct {
 	ResolvedVersion string   `json:"resolvedVersion,omitempty"`
 	Purl            string   `json:"purl,omitempty"`
 	PackageURL      string   `json:"packageUrl,omitempty"`
+	BomRef          string   `json:"bomRef,omitempty"`
 	System          string   `json:"system,omitempty"`
 	Relation        string   `json:"relation,omitempty"`
 	IsToxic         bool     `json:"isToxic,omitempty"`
@@ -100,6 +101,7 @@ func componentToDTO(ctx context.Context, c domain.Component) dtComponent {
 		ResolvedVersion: c.ResolvedVersion,
 		Purl:            c.Purl,
 		PackageURL:      c.Purl,
+		BomRef:          c.BomRef,
 		System:          c.System,
 		Relation:        c.Relation,
 		IsToxic:         c.IsToxic,

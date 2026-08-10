@@ -17,6 +17,14 @@ func (e *RulesEngineAdapter) EvaluatePreScan(pkgName string, cfg domain.RulesCon
 	result := domain.GateResult{FinalAction: "allow", Decisions: []domain.GateDecision{}}
 
 	for _, ig := range cfg.Ignores {
+		// An entry carrying a vulnerability ID is a triage decision about one
+		// finding, not a request to stop scanning the package. Skipping the
+		// whole package here would drop its other vulnerabilities and report
+		// them as "fixed in current BOM"; EvaluatePostScan suppresses these
+		// entries per finding instead.
+		if strings.TrimSpace(ig.VulnID) != "" {
+			continue
+		}
 		target := strings.TrimSpace(ig.Sub)
 		if target == "" {
 			target = strings.TrimSpace(ig.ID)

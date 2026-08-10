@@ -54,7 +54,7 @@ func (s *Service) processJob(ctx context.Context, job *domain.Job) (retErr error
 	fmt.Printf("[worker] finalize start job=%s comps=%d findings=%d edges=%d\n", job.UUID, len(components), len(findings), len(edges))
 	if err := s.finalizeProcessedJob(
 		ctx, job, startedAt, components, findings, edges, prevFindingsByKey,
-		m.totalComp, m.parsedComp, m.skippedComp, m.unknownComp, m.scanFailedComp, m.hadScanErrors,
+		m.totalComp, m.parsedComp, m.skippedComp, m.unknownComp, m.scanFailedComp, m.systemComp, m.scanMode, m.hadScanErrors,
 		m.newF, m.fixedF, m.unchangedF, m.directCount, m.transitiveCount, m.sevCounts,
 		fail, setBOMStatus,
 	); err != nil {

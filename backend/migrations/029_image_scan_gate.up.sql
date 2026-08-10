@@ -1,4 +1,4 @@
--- migrations/028_image_scan_gate.up.sql
+-- migrations/029_image_scan_gate.up.sql
 -- Image scans now carry a quality gate verdict, evaluated against the project
 -- rules at upload time. The per-vulnerability verdict lives inside the existing
 -- vulnerabilities JSONB; these two columns are denormalized so list queries and

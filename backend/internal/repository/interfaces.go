@@ -98,6 +98,13 @@ type RulesRepository interface {
 	SaveForProject(ctx context.Context, projectUUID string, cfg domain.RulesConfig) error
 }
 
+// PortfolioGateRepository computes every project's verdict in one query. It is
+// optional: without it the service falls back to evaluating projects one by one,
+// which returns the same numbers at a higher cost.
+type PortfolioGateRepository interface {
+	PortfolioGate(ctx context.Context) ([]domain.PortfolioQualityGateProject, error)
+}
+
 type ImageScanRepository interface {
 	Save(ctx context.Context, scan domain.ImageScan) error
 	GetByID(ctx context.Context, uuid string) (*domain.ImageScan, error)

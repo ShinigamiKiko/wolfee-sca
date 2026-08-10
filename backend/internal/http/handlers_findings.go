@@ -53,7 +53,21 @@ func (h *Handler) handleFindingsByProject(w http.ResponseWriter, r *http.Request
 	}
 
 	if subpath == "export" {
-		switch r.URL.Query().Get("format") {
+		format := r.URL.Query().Get("format")
+		if format == "sarif" || format == "vex" || format == "cyclonedx-vex" {
+			// An export describes the delivered artifact, which includes its
+			// container images — leaving them out understated the risk of
+			// anything shipped as an image. ?images=false opts out.
+			if r.URL.Query().Get("images") != "false" {
+				imageFindings, err := h.svc.GetImageFindingsForBranch(r.Context(), projectID, requestedBranch(r))
+				if err == nil {
+					findings = append(findings, imageFindings...)
+				} else {
+					log.Printf("[api][export] image findings unavailable project=%s err=%v", projectID, err)
+				}
+			}
+		}
+		switch format {
 		case "sarif":
 			writeSARIF(w, projectID, findings)
 			return

@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
 	"sca-go/internal/domain"
+	"sca-go/internal/notify"
 )
 
 var imageSeverities = map[string]struct{}{
@@ -189,7 +191,124 @@ func (s *Service) SaveImageScan(ctx context.Context, scan domain.ImageScan) (*do
 	if s.stores.Branches != nil {
 		_ = s.stores.Branches.Touch(ctx, branch.UUID, time.Now().UTC())
 	}
+	s.notifyImageScanComplete(ctx, scan)
 	return &scan, nil
+}
+
+// notifyImageScanComplete sends the same webhook an SBOM scan sends. Container
+// reports used to land silently, so a blocking image never reached the channel
+// where the team watches for blocked builds.
+func (s *Service) notifyImageScanComplete(ctx context.Context, scan domain.ImageScan) {
+	if s.notifier == nil {
+		return
+	}
+	name := scan.ProjectUUID
+	if p, err := s.stores.Projects.GetByID(ctx, scan.ProjectUUID); err == nil && p != nil && p.Name != "" {
+		name = p.Name
+	}
+
+	report := notify.ScanReport{
+		ProjectName:   name + " · " + scan.Image,
+		ProjectUUID:   scan.ProjectUUID,
+		Gate:          gateOrPassValue(scan.Gate),
+		TotalFindings: scan.Counts.Total,
+		Summary: domain.ImportSummary{
+			TotalComponents: scan.Counts.Total,
+			FindingsTotal:   scan.Counts.Total,
+			CriticalCount:   scan.Counts.Critical,
+			HighCount:       scan.Counts.High,
+			MediumCount:     scan.Counts.Medium,
+			LowCount:        scan.Counts.Low,
+			BOMStatus:       "IMAGE",
+			ProcessedAt:     scan.UploadedAt,
+		},
+	}
+	for _, v := range scan.Vulnerabilities {
+		if !strings.EqualFold(v.Gate, "block") {
+			continue
+		}
+		fixed := ""
+		if len(v.Fixed) > 0 {
+			fixed = v.Fixed[0]
+		}
+		report.Findings = append(report.Findings, notify.ReportFinding{
+			ID:           firstNonEmpty(v.CVE, v.ID),
+			Severity:     v.Severity,
+			Component:    v.PkgName,
+			Version:      v.PkgVersion,
+			FixedVersion: fixed,
+			New:          true,
+			KEV:          v.InKev,
+		})
+		if len(report.Findings) >= 10 {
+			break
+		}
+	}
+
+	go func(r notify.ScanReport) {
+		bg, cancel := context.WithTimeout(s.backgroundContext(), 30*time.Second)
+		defer cancel()
+		if err := s.notifier.SendScanReport(bg, r); err != nil {
+			fmt.Printf("[notify] image scan webhook failed project=%s err=%v\n", r.ProjectUUID, err)
+		}
+	}(report)
+}
+
+func gateOrPassValue(gate string) string {
+	if strings.TrimSpace(gate) == "" {
+		return "pass"
+	}
+	return gate
+}
+
+// GetImageFindingsForBranch expresses container findings as regular findings so
+// SARIF and VEX exports describe the whole artifact. Only the newest report per
+// image counts, matching the branch quality gate.
+func (s *Service) GetImageFindingsForBranch(ctx context.Context, projectUUID, branchRef string) ([]domain.Finding, error) {
+	if s.stores.ImageScans == nil {
+		return nil, nil
+	}
+	branch, err := s.ResolveBranch(ctx, projectUUID, branchRef)
+	if err != nil {
+		return nil, err
+	}
+	scans, err := s.stores.ImageScans.ListByBranch(ctx, projectUUID, branch.UUID)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]domain.Finding, 0)
+	seen := make(map[string]bool, len(scans))
+	for _, meta := range scans {
+		if seen[meta.Image] {
+			continue
+		}
+		seen[meta.Image] = true
+		full, err := s.stores.ImageScans.GetByID(ctx, meta.UUID)
+		if err != nil || full == nil {
+			continue
+		}
+		for _, v := range full.Vulnerabilities {
+			purl := v.Purl
+			if purl == "" {
+				purl = v.PkgName + "@" + v.PkgVersion
+			}
+			out = append(out, domain.Finding{
+				UUID:              full.UUID + ":" + firstNonEmpty(v.ID, v.CVE),
+				ProjectUUID:       projectUUID,
+				ComponentName:     v.PkgName,
+				ComponentVersion:  v.PkgVersion,
+				ComponentPurl:     purl,
+				ComponentRelation: "image:" + full.Image,
+				Vulnerability:     imageVulnToDomain(v),
+				Gate:              gateOrPassValue(v.Gate),
+				PolicyWhy:         v.PolicyWhy,
+				Suppressed:        v.Suppressed,
+				FoundAt:           full.UploadedAt,
+			})
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) ListImageScans(ctx context.Context, projectUUID string) ([]domain.ImageScan, error) {

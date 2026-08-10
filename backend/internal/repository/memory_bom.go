@@ -192,19 +192,28 @@ func (r *MemBOMRepo) ListByBranch(_ context.Context, projectUUID, branchUUID str
 func (r *MemBOMRepo) GetActiveByBranch(_ context.Context, projectUUID, branchUUID string) (*domain.BOM, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var active, partial *domain.BOM
+	// The newest report wins regardless of status: a partial scan that ran
+	// after a complete one is still the latest known state of the branch, and
+	// hiding it behind the older ACTIVE row silently showed stale results.
+	var newest *domain.BOM
 	for _, b := range r.byID {
 		if b.ProjectUUID != projectUUID || (branchUUID != "" && b.BranchUUID != branchUUID) {
 			continue
 		}
-		bb := b
-		if b.Status == domain.BOMStatusActive && (active == nil || b.UploadedAt.After(active.UploadedAt)) {
-			active = &bb
+		if b.Status != domain.BOMStatusActive && b.Status != domain.BOMStatusPartial {
+			continue
 		}
-		if b.Status == domain.BOMStatusPartial && (partial == nil || b.UploadedAt.After(partial.UploadedAt)) {
-			partial = &bb
+		bb := b
+		switch {
+		case newest == nil:
+			newest = &bb
+		case bb.UploadedAt.After(newest.UploadedAt):
+			newest = &bb
+		case bb.UploadedAt.Equal(newest.UploadedAt) && bb.Status == domain.BOMStatusActive:
+			newest = &bb
 		}
 	}
+	active, partial := newest, newest
 	if active != nil {
 		return active, nil
 	}

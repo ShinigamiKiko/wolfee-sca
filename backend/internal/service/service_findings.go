@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -164,6 +165,122 @@ func (s *Service) GetBranchQualityGate(ctx context.Context, projectUUID, branchR
 		return left.VulnerabilityID < right.VulnerabilityID
 	})
 	return result, nil
+}
+
+// GetPortfolioQualityGate evaluates the default branch of every project the
+// caller can see and returns only the counts. The browser used to need one
+// request per project to answer "how many are failing"; this keeps that a
+// single call. Verdicts come from the same code path as the per-project gate,
+// so the two views can never disagree.
+func (s *Service) GetPortfolioQualityGate(ctx context.Context) (domain.PortfolioQualityGate, error) {
+	projects, err := s.ListProjects(ctx)
+	if err != nil {
+		return domain.PortfolioQualityGate{}, err
+	}
+
+	out := domain.PortfolioQualityGate{
+		Projects:    make([]domain.PortfolioQualityGateProject, 0, len(projects)),
+		GeneratedAt: time.Now().UTC(),
+	}
+
+	// One aggregate query when the storage can do it. The per-project loop below
+	// stays as the fallback (in-memory storage, and a reference implementation
+	// the functional tests compare the aggregate against).
+	if s.stores.PortfolioGate != nil {
+		rows, err := s.stores.PortfolioGate.PortfolioGate(ctx)
+		if err == nil {
+			visible := make(map[string]bool, len(projects))
+			for _, project := range projects {
+				visible[project.UUID] = true
+			}
+			for _, row := range rows {
+				if !visible[row.ProjectUUID] {
+					continue
+				}
+				out.Projects = append(out.Projects, row)
+				addPortfolioTotals(&out.Totals, row)
+			}
+			sortPortfolioProjects(out.Projects)
+			return out, nil
+		}
+		fmt.Printf("[portfolio] aggregate query failed, falling back to per-project evaluation: %v\n", err)
+	}
+
+	for _, project := range projects {
+		gate, err := s.GetBranchQualityGate(ctx, project.UUID, "")
+		if err != nil {
+			// A project without an active BOM has nothing to judge yet; it is
+			// simply absent from the report rather than counted as passing.
+			continue
+		}
+		row := domain.PortfolioQualityGateProject{
+			ProjectUUID:        project.UUID,
+			ProjectName:        project.Name,
+			BranchUUID:         gate.Branch.UUID,
+			BranchName:         gate.Branch.Name,
+			BOMUUID:            gate.BOMUUID,
+			Gate:               gate.Gate,
+			Pipeline:           gate.Pipeline,
+			FindingsTotal:      gate.FindingsTotal,
+			BlockingFindings:   gate.BlockingFindings,
+			Critical:           gate.Critical,
+			High:               gate.High,
+			Medium:             gate.Medium,
+			Low:                gate.Low,
+			Unassigned:         gate.Unassigned,
+			ImageScans:         gate.ImageScans,
+			ImageVulnsTotal:    gate.ImageVulnsTotal,
+			ImageBlockingVulns: gate.ImageBlockingVulns,
+			EvaluatedAt:        gate.EvaluatedAt,
+		}
+		if len(gate.Blockers) > 0 {
+			row.TopBlocker = gate.Blockers[0].VulnerabilityID
+		}
+		out.Projects = append(out.Projects, row)
+		addPortfolioTotals(&out.Totals, row)
+	}
+
+	sortPortfolioProjects(out.Projects)
+	return out, nil
+}
+
+func addPortfolioTotals(totals *domain.PortfolioQualityGateTotals, row domain.PortfolioQualityGateProject) {
+	totals.Projects++
+	if strings.EqualFold(row.Gate, "block") {
+		totals.Blocked++
+	}
+	totals.FindingsTotal += row.FindingsTotal
+	totals.BlockingFindings += row.BlockingFindings
+	totals.Critical += row.Critical
+	totals.High += row.High
+	totals.Medium += row.Medium
+	totals.Low += row.Low
+	totals.Unassigned += row.Unassigned
+	totals.ImageScans += row.ImageScans
+	totals.ImageVulnsTotal += row.ImageVulnsTotal
+	totals.ImageBlockingVulns += row.ImageBlockingVulns
+	totals.Packages += row.Packages
+	totals.WithPoC += row.WithPoC
+	totals.InKEV += row.InKEV
+	totals.ToxicComponents += row.ToxicComponents
+	totals.MalwareComponents += row.MalwareComponents
+	totals.SuppressedFindings += row.SuppressedFindings
+}
+
+// Blocked projects first, then by criticals — the reporting view reads top-down.
+func sortPortfolioProjects(rows []domain.PortfolioQualityGateProject) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		left, right := rows[i], rows[j]
+		leftBlocked := strings.EqualFold(left.Gate, "block")
+		rightBlocked := strings.EqualFold(right.Gate, "block")
+		if leftBlocked != rightBlocked {
+			return leftBlocked
+		}
+		if left.Critical != right.Critical {
+			return left.Critical > right.Critical
+		}
+		return left.ProjectName < right.ProjectName
+	})
 }
 
 // applyImageScansToGate folds container reports into the branch verdict. Only

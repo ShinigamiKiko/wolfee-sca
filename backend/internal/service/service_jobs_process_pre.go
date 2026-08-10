@@ -12,28 +12,86 @@ import (
 	"sca-go/internal/domain"
 )
 
+// jobBOMComponentVuln is a finding already computed by the tool that produced
+// the document — wolfee-cli writes these, and so does any scanner that enriches
+// its SBOM. Everything past the first four fields used to be discarded.
+type jobBOMComponentVuln struct {
+	ID             string   `json:"id"`
+	CVE            string   `json:"cve"`
+	Aliases        []string `json:"aliases"`
+	Title          string   `json:"title"`
+	Summary        string   `json:"summary"`
+	Description    string   `json:"description"`
+	Severity       string   `json:"severity"`
+	CVSS           float64  `json:"cvss"`
+	CVSSVector     string   `json:"cvssVector"`
+	Published      string   `json:"published"`
+	Fixed          []string `json:"fixed"`
+	Reference      string   `json:"reference"`
+	InKEV          bool     `json:"inKev"`
+	EPSS           float64  `json:"epss"`
+	EPSSPercentile float64  `json:"epssPercentile"`
+	PoCs           []string `json:"pocs"`
+	Reachable      string   `json:"reachable"`
+	CallSite       string   `json:"callSite"`
+	CallLine       string   `json:"callLine"`
+}
+
+// jobBOMDocumentVuln is the CycloneDX 1.4+ shape, used by trivy, grype and
+// anything else that writes a standards-compliant enriched SBOM.
+type jobBOMDocumentVuln struct {
+	ID      string `json:"id"`
+	Source  struct {
+		Name string `json:"name"`
+	} `json:"source"`
+	Ratings []struct {
+		Score    float64 `json:"score"`
+		Severity string  `json:"severity"`
+		Method   string  `json:"method"`
+		Vector   string  `json:"vector"`
+	} `json:"ratings"`
+	Description string `json:"description"`
+	Detail      string `json:"detail"`
+	Published   string `json:"published"`
+	Advisories  []struct {
+		URL string `json:"url"`
+	} `json:"advisories"`
+	Affects []struct {
+		Ref string `json:"ref"`
+	} `json:"affects"`
+}
+
 type jobBOMDocument struct {
+	// Generator names the tool that produced the document. wolfee-cli sets it,
+	// which is the cheapest signal that the findings inside are authoritative.
+	Generator  string `json:"generator"`
 	Components []struct {
-		Name            string   `json:"name"`
-		Version         string   `json:"version"`
-		Purl            string   `json:"purl"`
-		BomRef          string   `json:"bom-ref"`
-		Scope           string   `json:"scope"`
-		Reachable       string   `json:"reachable"`
-		ImportSite      string   `json:"importSite"`
-		ImportLine      string   `json:"importLine"`
-		PkgUsage        string   `json:"packageUsage"`
-		Occurrences     []string `json:"occurrences"`
-		IntroducedBy    string   `json:"introducedBy"`
-		Vulnerabilities []struct {
-			ID        string   `json:"id"`
-			CVE       string   `json:"cve"`
-			Aliases   []string `json:"aliases"`
-			Reachable string   `json:"reachable"`
-			CallSite  string   `json:"callSite"`
-			CallLine  string   `json:"callLine"`
-		} `json:"vulnerabilities"`
+		Name         string   `json:"name"`
+		Version      string   `json:"version"`
+		Purl         string   `json:"purl"`
+		BomRef       string   `json:"bom-ref"`
+		Scope        string   `json:"scope"`
+		Reachable    string   `json:"reachable"`
+		ImportSite   string   `json:"importSite"`
+		ImportLine   string   `json:"importLine"`
+		PkgUsage     string   `json:"packageUsage"`
+		Occurrences  []string `json:"occurrences"`
+		IntroducedBy string   `json:"introducedBy"`
+		Malware      struct {
+			Found     bool   `json:"found"`
+			ID        string `json:"id"`
+			Summary   string `json:"summary"`
+			Reference string `json:"reference"`
+		} `json:"malware"`
+		Toxic struct {
+			Found       bool   `json:"found"`
+			ProblemType string `json:"problemType"`
+			Description string `json:"description"`
+			CommitLink  string `json:"commitLink"`
+		} `json:"toxic"`
+		Vulnerabilities []jobBOMComponentVuln `json:"vulnerabilities"`
 	} `json:"components"`
+	Vulnerabilities []jobBOMDocumentVuln `json:"vulnerabilities"`
 	Dependencies []struct {
 		Ref       string   `json:"ref"`
 		DependsOn []string `json:"dependsOn"`
@@ -60,11 +118,13 @@ type scanOutcome struct {
 
 type jobMetrics struct {
 	totalComp, parsedComp, skippedComp, unknownComp int
+	systemComp                                      int
 	scanFailedComp                                  int
 	hadScanErrors                                   bool
 	newF, fixedF, unchangedF                        int
 	directCount, transitiveCount                    int
 	sevCounts                                       map[string]int
+	scanMode                                        string
 }
 
 func parseJobBOMDocument(raw []byte) (jobBOMDocument, error) {
@@ -176,6 +236,7 @@ func (s *Service) loadPreviousFindingsByKey(ctx context.Context, job *domain.Job
 func (s *Service) runPreScanPhase(ctx context.Context, job *domain.Job, fullDoc jobBOMDocument, cfg domain.RulesConfig) []scanOutcome {
 	scanCache := make([]scanOutcome, len(fullDoc.Components))
 	dedup := make(map[string][]int, len(fullDoc.Components))
+	trustDocument := documentCarriesFindings(fullDoc)
 	for i, c := range fullDoc.Components {
 		system, name, version, ok := parsePurl(c.Purl)
 		if !ok || system == "UNKNOWN" {
@@ -186,8 +247,25 @@ func (s *Service) runPreScanPhase(ctx context.Context, job *domain.Job, fullDoc 
 		if preMeta.ScanSkipped {
 			continue
 		}
+		if trustDocument {
+			// The document already carries findings; scanning again would only
+			// replace them with a weaker engine's opinion.
+			continue
+		}
 		key := system + "|" + name + "|" + version
 		dedup[key] = append(dedup[key], i)
+	}
+
+	if trustDocument {
+		generator := strings.TrimSpace(fullDoc.Generator)
+		if generator == "" {
+			generator = "the uploaded document"
+		}
+		fmt.Printf("[worker] job=%s trusting findings from %s — component scan skipped\n", job.UUID, generator)
+		if err := s.updateJobStatusLogged(ctx, job.UUID, domain.JobProcessing, ""); err != nil {
+			fmt.Printf("[worker] status update failed job=%s err=%v\n", job.UUID, err)
+		}
+		return scanCache
 	}
 
 	scanConcurrency := 8

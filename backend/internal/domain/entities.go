@@ -82,6 +82,14 @@ type ImportSummary struct {
 	SkippedComponents    int       `json:"skippedComponents"`
 	UnknownComponents    int       `json:"unknownComponents"`
 	ScanFailedComponents int       `json:"scanFailedComponents"`
+	// SystemComponents counts OS packages (deb/rpm/apk/alpm) found in an SBOM
+	// uploaded to the dependency endpoint. They are never scanned here — that
+	// is what the image-scan endpoint is for — so the number exists to tell the
+	// user why their report looks empty instead of leaving them guessing.
+	SystemComponents int `json:"systemComponents"`
+	// ScanMode is "sbom" when the uploaded document already carried findings and
+	// they were taken as-is, or "scanner" when this server resolved them.
+	ScanMode string `json:"scanMode,omitempty"`
 	FindingsTotal        int       `json:"findingsTotal"`
 	NewFindings          int       `json:"newFindings"`
 	FixedFindings        int       `json:"fixedFindings"`
@@ -269,6 +277,75 @@ type BranchQualityGate struct {
 	ImageScans         int `json:"imageScans"`
 	ImageVulnsTotal    int `json:"imageVulnsTotal"`
 	ImageBlockingVulns int `json:"imageBlockingVulns"`
+	Packages           int `json:"packages"`
+	WithPoC            int `json:"withPoc"`
+	InKEV              int `json:"inKev"`
+	ToxicComponents    int `json:"toxicComponents"`
+	MalwareComponents  int `json:"malwareComponents"`
+	SuppressedFindings int `json:"suppressedFindings"`
+}
+
+// PortfolioQualityGateProject is one project's verdict without the per-finding
+// detail — the portfolio view needs the numbers, not thousands of findings.
+type PortfolioQualityGateProject struct {
+	ProjectUUID        string    `json:"projectUuid"`
+	ProjectName        string    `json:"projectName"`
+	BranchUUID         string    `json:"branchUuid,omitempty"`
+	BranchName         string    `json:"branchName,omitempty"`
+	BOMUUID            string    `json:"bomUuid,omitempty"`
+	Gate               string    `json:"gate"`
+	Pipeline           string    `json:"pipeline"`
+	FindingsTotal      int       `json:"findingsTotal"`
+	BlockingFindings   int       `json:"blockingFindings"`
+	Critical           int       `json:"critical"`
+	High               int       `json:"high"`
+	Medium             int       `json:"medium"`
+	Low                int       `json:"low"`
+	Unassigned         int       `json:"unassigned"`
+	ImageScans         int       `json:"imageScans"`
+	ImageVulnsTotal    int       `json:"imageVulnsTotal"`
+	ImageBlockingVulns int       `json:"imageBlockingVulns"`
+	TopBlocker         string    `json:"topBlocker,omitempty"`
+	EvaluatedAt        time.Time `json:"evaluatedAt"`
+
+	// Portfolio-level metrics. The reporting view used to compute these in the
+	// browser from whatever the store had loaded, which quietly excluded both
+	// container findings and projects the user had not opened.
+	Packages           int `json:"packages"`
+	WithPoC            int `json:"withPoc"`
+	InKEV              int `json:"inKev"`
+	ToxicComponents    int `json:"toxicComponents"`
+	MalwareComponents  int `json:"malwareComponents"`
+	SuppressedFindings int `json:"suppressedFindings"`
+}
+
+type PortfolioQualityGateTotals struct {
+	Projects           int `json:"projects"`
+	Blocked            int `json:"blocked"`
+	FindingsTotal      int `json:"findingsTotal"`
+	BlockingFindings   int `json:"blockingFindings"`
+	Critical           int `json:"critical"`
+	High               int `json:"high"`
+	Medium             int `json:"medium"`
+	Low                int `json:"low"`
+	Unassigned         int `json:"unassigned"`
+	ImageScans         int `json:"imageScans"`
+	ImageVulnsTotal    int `json:"imageVulnsTotal"`
+	ImageBlockingVulns int `json:"imageBlockingVulns"`
+	Packages           int `json:"packages"`
+	WithPoC            int `json:"withPoc"`
+	InKEV              int `json:"inKev"`
+	ToxicComponents    int `json:"toxicComponents"`
+	MalwareComponents  int `json:"malwareComponents"`
+	SuppressedFindings int `json:"suppressedFindings"`
+}
+
+// PortfolioQualityGate answers "which projects are red right now" in a single
+// request, so the portfolio view does not fan out one call per project.
+type PortfolioQualityGate struct {
+	Projects    []PortfolioQualityGateProject `json:"projects"`
+	Totals      PortfolioQualityGateTotals    `json:"totals"`
+	GeneratedAt time.Time                     `json:"generatedAt"`
 }
 
 type AnalysisAudit struct {
