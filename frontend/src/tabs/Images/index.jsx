@@ -598,7 +598,12 @@ export default function ImagesTab({ projectUuid, projectId, branch, store, auth 
                 onMouseLeave={e=>e.currentTarget.style.background=''}
               >
                 <div style={{minWidth:0}}>
-                  <div style={{fontFamily:'var(--mono)',fontWeight:700,fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.image || '—'}</div>
+                  <div style={{display:'flex',alignItems:'center',gap:8,minWidth:0}}>
+                    <span style={{fontFamily:'var(--mono)',fontWeight:700,fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.image || '—'}</span>
+                    {s.gate === 'block' && (
+                      <span title={`${s.blockingVulns || 0} finding(s) fail the quality gate`} style={{flexShrink:0,fontSize:9,fontWeight:700,padding:'2px 6px',borderRadius:4,background:'rgba(224,40,74,.1)',color:'var(--crit)',border:'1px solid rgba(224,40,74,.25)',letterSpacing:'.05em'}}>BLOCKED</span>
+                    )}
+                  </div>
                   <div style={{fontSize:10,color:'var(--dim)',marginTop:2}}>{s.scanner || 'unknown'}</div>
                 </div>
                 <span style={{fontSize:11,color:'var(--sub)'}}>{fmtDate(s.uploadedAt)}</span>

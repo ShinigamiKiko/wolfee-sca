@@ -240,6 +240,10 @@ type BranchQualityGateBlocker struct {
 	ComponentVersion string `json:"componentVersion"`
 	Severity         string `json:"severity"`
 	PolicyWhy        string `json:"policyWhy,omitempty"`
+	// Source is "sbom" or "image" — a pipeline needs to know whether the
+	// blocker came from the dependency tree or from a container report.
+	Source string `json:"source,omitempty"`
+	Image  string `json:"image,omitempty"`
 }
 
 type BranchQualityGate struct {
@@ -259,6 +263,12 @@ type BranchQualityGate struct {
 	EvaluatedAt      time.Time                  `json:"evaluatedAt"`
 	Findings         []BranchQualityGateFinding `json:"findings"`
 	Blockers         []BranchQualityGateBlocker `json:"blockers"`
+
+	// Container image reports evaluated alongside the SBOM. Only the newest
+	// report per image counts — an old upload must not block a branch forever.
+	ImageScans         int `json:"imageScans"`
+	ImageVulnsTotal    int `json:"imageVulnsTotal"`
+	ImageBlockingVulns int `json:"imageBlockingVulns"`
 }
 
 type AnalysisAudit struct {
@@ -397,6 +407,13 @@ type ImageVuln struct {
 	LayerDigest    string   `json:"layerDigest,omitempty"`
 	LayerCreatedBy string   `json:"layerCreatedBy,omitempty"`
 	PkgType        string   `json:"pkgType,omitempty"`
+
+	// Gate verdict, evaluated against the project rules when the scan is
+	// uploaded — the same treatment SBOM findings get.
+	Gate         string `json:"gate,omitempty"`
+	PolicyAction string `json:"policyAction,omitempty"`
+	PolicyWhy    string `json:"policyWhy,omitempty"`
+	Suppressed   bool   `json:"suppressed,omitempty"`
 }
 
 type ImageScanCounts struct {
@@ -417,5 +434,7 @@ type ImageScan struct {
 	ScannedAt       *time.Time      `json:"scannedAt,omitempty"`
 	UploadedAt      time.Time       `json:"uploadedAt"`
 	Counts          ImageScanCounts `json:"counts"`
+	Gate            string          `json:"gate"`
+	BlockingVulns   int             `json:"blockingVulns"`
 	Vulnerabilities []ImageVuln     `json:"vulnerabilities,omitempty"`
 }

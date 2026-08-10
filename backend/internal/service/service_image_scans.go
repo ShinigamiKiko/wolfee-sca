@@ -44,6 +44,116 @@ func computeImageCounts(vulns []domain.ImageVuln) domain.ImageScanCounts {
 	return c
 }
 
+// imageVulnToDomain adapts a stored image finding to the shape the rules engine
+// speaks, so container findings are judged by exactly the same thresholds and
+// policies as SBOM findings instead of a parallel set of rules.
+func imageVulnToDomain(v domain.ImageVuln) domain.Vulnerability {
+	out := domain.Vulnerability{
+		ID:       v.ID,
+		CVE:      v.CVE,
+		Summary:  v.Summary,
+		Severity: normalizeImageSeverity(v.Severity),
+		InKEV:    v.InKev,
+		HasPoC:   len(v.PoCs) > 0,
+	}
+	if v.CVSS != nil {
+		out.CVSS3 = *v.CVSS
+		out.CVSS3Vector = v.CVSSVector
+	}
+	if v.EPSS != nil {
+		out.EPSS = *v.EPSS
+	}
+	if v.EPSSPercentile != nil {
+		out.EPSSPct = *v.EPSSPercentile
+	}
+	for _, p := range v.PoCs {
+		out.PoCURLs = append(out.PoCURLs, p)
+	}
+	if len(v.Fixed) > 0 {
+		out.FixedVersion = v.Fixed[0]
+		out.FixAvailable = true
+	}
+	return out
+}
+
+func imageVulnPackageKey(v domain.ImageVuln) string {
+	name := strings.TrimSpace(v.PkgName)
+	if name == "" {
+		name = strings.TrimSpace(v.Purl)
+	}
+	if name == "" {
+		name = "image"
+	}
+	return name + "@" + strings.TrimSpace(v.PkgVersion)
+}
+
+// evaluateImageGate scores every finding of an image against the project rules.
+// Thresholds are applied per package, matching how the SBOM worker evaluates
+// per component — otherwise "no more than one critical" would mean something
+// different for an image than for a dependency tree.
+func (s *Service) evaluateImageGate(scan *domain.ImageScan, cfg domain.RulesConfig) {
+	byPackage := make(map[string][]int, len(scan.Vulnerabilities))
+	for i, v := range scan.Vulnerabilities {
+		key := imageVulnPackageKey(v)
+		byPackage[key] = append(byPackage[key], i)
+	}
+
+	scan.Gate = "pass"
+	scan.BlockingVulns = 0
+
+	for key, indices := range byPackage {
+		pkgName := key
+		if at := strings.LastIndex(key, "@"); at > 0 {
+			pkgName = key[:at]
+		}
+		vulns := make([]domain.Vulnerability, 0, len(indices))
+		for _, i := range indices {
+			vulns = append(vulns, imageVulnToDomain(scan.Vulnerabilities[i]))
+		}
+
+		preMeta := s.rules.EvaluatePreScan(pkgName, cfg)
+		gate := s.rules.EvaluatePostScan(vulns, false, false, cfg, preMeta)
+
+		for _, i := range indices {
+			v := &scan.Vulnerabilities[i]
+			v.Gate, v.PolicyAction, v.PolicyWhy = gate.Gate, gate.FinalAction, gate.Why
+			if suppressed, action, why := imageVulnSuppressed(*v, cfg); suppressed {
+				v.Suppressed = true
+				v.Gate, v.PolicyAction, v.PolicyWhy = "pass", action, why
+			}
+			if strings.EqualFold(v.Gate, "block") {
+				scan.BlockingVulns++
+				scan.Gate = "block"
+			}
+		}
+	}
+}
+
+// imageVulnSuppressed applies the project's triage decisions. Without it a CVE
+// already accepted for the SBOM would still block the pipeline through the
+// image, and the same advisory would need to be silenced twice.
+func imageVulnSuppressed(v domain.ImageVuln, cfg domain.RulesConfig) (bool, string, string) {
+	ids := map[string]bool{}
+	for _, id := range []string{v.ID, v.CVE} {
+		if id = strings.ToUpper(strings.TrimSpace(id)); id != "" {
+			ids[id] = true
+		}
+	}
+	if len(ids) == 0 {
+		return false, "", ""
+	}
+	for _, ig := range cfg.Ignores {
+		vid := strings.ToUpper(strings.TrimSpace(ig.VulnID))
+		if vid == "" || ignoreExpired(ig) {
+			continue
+		}
+		if ids[vid] {
+			return true, ig.Action, "triaged: " + ig.Note
+		}
+	}
+	return false, "", ""
+}
+
 func (s *Service) SaveImageScan(ctx context.Context, scan domain.ImageScan) (*domain.ImageScan, error) {
 	if scan.ProjectUUID == "" {
 		return nil, ErrBadRequest("projectUuid required")
@@ -65,6 +175,14 @@ func (s *Service) SaveImageScan(ctx context.Context, scan domain.ImageScan) (*do
 	scan.UUID = newUUID()
 	scan.UploadedAt = time.Now().UTC()
 	scan.Counts = computeImageCounts(scan.Vulnerabilities)
+
+	cfg, cfgErr := s.loadProjectRulesConfig(ctx, scan.ProjectUUID)
+	if cfgErr != nil {
+		// A missing rules config must not silently turn into a passing gate.
+		return nil, cfgErr
+	}
+	s.evaluateImageGate(&scan, cfg)
+
 	if err := s.stores.ImageScans.Save(ctx, scan); err != nil {
 		return nil, err
 	}
