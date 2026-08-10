@@ -67,6 +67,7 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
   const [loadErr, setLoadErr] = useState(null)
   const [pkgQ, setPkgQ] = useState('')
   const [cveQ, setCveQ] = useState('')
+  const [blockingOnly, setBlockingOnly] = useState(false)
   const [open, setOpen] = useState(new Set())
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null)
@@ -193,6 +194,7 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
     const pq = pkgQ.trim().toLowerCase()
     const cq = cveQ.trim().toLowerCase()
     return packages.filter(p => {
+      if (blockingOnly && !p.vulns.some(v => v.gate === 'block')) return false
       if (pq && !p.pkg.toLowerCase().includes(pq)) return false
       if (!cq) return true
       return p.vulns.some(v =>
@@ -202,9 +204,16 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
         (v.pkgName || '').toLowerCase().includes(cq)
       )
     })
-  }, [packages, pkgQ, cveQ])
+  }, [packages, pkgQ, cveQ, blockingOnly])
 
-  useEffect(() => { setPage(1); setOpen(new Set()) }, [pkgQ, cveQ])
+  // The number that decides whether a build ships — worth its own counter
+  // instead of making people add up severity pills.
+  const blockingCount = useMemo(
+    () => (scan?.vulnerabilities || []).filter(v => v.gate === 'block').length,
+    [scan],
+  )
+
+  useEffect(() => { setPage(1); setOpen(new Set()) }, [pkgQ, cveQ, blockingOnly])
 
   const { pageItems, pageCount, page: safePage, total } = paginate(filtered, page, PKG_PAGE_SIZE)
   const toggle = (k) => setOpen(prev => { const s = new Set(prev); s.has(k) ? s.delete(k) : s.add(k); return s })
@@ -265,6 +274,11 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
           <span style={{fontSize:18,fontWeight:900,fontFamily:'var(--mono)'}}>{summary.ALL}</span>
           <div style={{fontSize:10,fontWeight:700,color:'var(--dim)',textTransform:'uppercase'}}>ALL</div>
         </div>
+        <div title="Findings that fail the project quality gate"
+          style={{padding:'8px 12px',borderRadius:'var(--r)',background:blockingCount?'rgba(224,40,74,.07)':'var(--bg)',border:`1px solid ${blockingCount?'rgba(224,40,74,.25)':'var(--border)'}`,display:'flex',alignItems:'center',gap:8}}>
+          <span style={{fontSize:18,fontWeight:900,fontFamily:'var(--mono)',color:blockingCount?'var(--crit)':'var(--dim)'}}>{blockingCount}</span>
+          <div style={{fontSize:10,fontWeight:700,color:blockingCount?'var(--crit)':'var(--dim)',textTransform:'uppercase',letterSpacing:'.07em'}}>blocking</div>
+        </div>
       </div>
 
       {triageErr && <div style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8, background: 'rgba(224,40,74,.08)', border: '1px solid rgba(224,40,74,.2)', fontSize: 12, color: 'var(--crit)', display: 'flex', justifyContent: 'space-between' }}>{triageErr}<button onClick={() => setTriageErr(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--crit)', fontSize: 14 }}>✕</button></div>}
@@ -282,6 +296,14 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
             style={{width:'100%',height:34,padding:'0 12px 0 44px',border:'1px solid var(--border)',borderRadius:8,fontFamily:'var(--sans)',fontSize:12,color:'var(--text)',background:'var(--white)',outline:'none'}}/>
           {cveQ && <button onClick={()=>setCveQ('')} style={{position:'absolute',right:8,top:'50%',transform:'translateY(-50%)',border:'none',background:'none',cursor:'pointer',fontSize:13,color:'var(--dim)',lineHeight:1}}>✕</button>}
         </div>
+        <button
+          onClick={() => setBlockingOnly(v => !v)}
+          title="Show only packages with findings that fail the quality gate"
+          style={{height:34,padding:'0 12px',borderRadius:8,fontSize:12,fontWeight:600,cursor:'pointer',whiteSpace:'nowrap',
+            border:`1px solid ${blockingOnly?'var(--crit)':'var(--border)'}`,
+            background:blockingOnly?'rgba(224,40,74,.07)':'var(--white)',
+            color:blockingOnly?'var(--crit)':'var(--sub)'}}
+        >Blocking only{blockingCount ? ` (${blockingCount})` : ''}</button>
       </div>
 
       <div style={{fontSize:12,color:'var(--sub)',marginBottom:14,display:'flex',alignItems:'center',gap:8}}>
@@ -361,6 +383,8 @@ function ImageVulnView({ scanId, projectUuid, projectId, store, onBack }) {
                       </div>
                       <div style={{flex:1,fontSize:11,color:'var(--sub)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',minWidth:0}} />
                       <div style={{display:'flex',alignItems:'center',gap:6,flexShrink:0}}>
+                        {v.gate === 'block' && <span title={v.policyWhy || 'Fails the quality gate'} style={{fontSize:9,fontWeight:700,padding:'2px 6px',borderRadius:4,background:'rgba(224,40,74,.1)',color:'var(--crit)',border:'1px solid rgba(224,40,74,.25)',letterSpacing:'.03em'}}>BLOCKS</span>}
+                        {v.suppressed && <span title={v.policyWhy || 'Suppressed by triage'} style={{fontSize:9,fontWeight:700,padding:'2px 6px',borderRadius:4,background:'rgba(100,100,100,.1)',color:'var(--dim)',border:'1px solid rgba(100,100,100,.2)'}}>SUPPRESSED</span>}
                         {te?.action === 'fp' && <span className="chip chip-fp" style={{ fontSize: 9, padding: '2px 6px' }}>FP</span>}
                         {te?.action === 'ignore' && <span className="chip chip-ign" style={{ fontSize: 9, padding: '2px 6px' }}>IGN{te.expires ? ` · ${te.expires}` : ''}</span>}
                         {v.inKev && <span style={{fontSize:9,fontWeight:700,padding:'2px 6px',borderRadius:4,background:'rgba(208,64,96,.1)',color:'var(--crit)',border:'1px solid rgba(208,64,96,.3)'}}>KEV</span>}

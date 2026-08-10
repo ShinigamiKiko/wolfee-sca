@@ -165,6 +165,22 @@ export async function fetchComponents(projectUuid, signal, branch) {
   return res.json()
 }
 
+// One call for the whole portfolio. Asking per project would mean N requests
+// just to render a single "projects failing" number.
+export async function fetchPortfolioQualityGate(signal) {
+  const res = await fetch('/api/v1/quality-gate', { signal })
+  if (!res.ok) return null
+  return res.json()
+}
+
+// The branch verdict the pipeline sees: SBOM findings and container reports
+// scored together against the project rules.
+export async function fetchQualityGate(projectUuid, signal, branch) {
+	const res = await fetch(withBranch(`/api/v1/quality-gate/project/${encodeURIComponent(projectUuid)}`, branch), { signal })
+  if (!res.ok) return null
+  return res.json()
+}
+
 // The dependency graph lives in its own table, not on the component records —
 // without it the Deps tab can only show a flat list of direct packages.
 export async function fetchComponentEdges(projectUuid, signal, branch) {
