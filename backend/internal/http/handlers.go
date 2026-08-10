@@ -55,6 +55,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 	r("/api/v1/vulnerability/project/", auth.ViewVulnerability, h.handleVulnsByProject)
 	r("/api/v1/vulnerability/", auth.ViewVulnerability, h.handleVulnByID)
+	r("/api/v1/quality-gate", auth.ViewVulnerability, h.handlePortfolioQualityGate)
 	r("/api/v1/quality-gate/project/", auth.ViewVulnerability, h.handleBranchQualityGate)
 
 	r("/api/v1/metrics/project/", auth.ViewPortfolio, h.handleProjectMetrics)

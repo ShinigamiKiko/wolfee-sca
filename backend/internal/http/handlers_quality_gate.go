@@ -5,6 +5,21 @@ import (
 	"strings"
 )
 
+// handlePortfolioQualityGate answers for every visible project at once, so the
+// portfolio view does not issue one request per project.
+func (h *Handler) handlePortfolioQualityGate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, r, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	report, err := h.svc.GetPortfolioQualityGate(r.Context())
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (h *Handler) handleBranchQualityGate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, r, http.StatusMethodNotAllowed, "GET required")

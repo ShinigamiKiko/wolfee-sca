@@ -79,7 +79,7 @@ func copyComponentsTx(ctx context.Context, tx pgx.Tx, cs []domain.Component) err
 		}
 		rows[i] = []any{
 			c.UUID, c.ProjectUUID, c.BOMUUID, c.Name, c.Version, c.ResolvedVersion,
-			c.Purl, c.System, c.Relation,
+			c.Purl, c.BomRef, c.System, c.Relation,
 			c.IsToxic, c.ToxicType, c.ToxicDesc, c.ToxicCommit,
 			c.IsMalware, c.MalwareID, c.MalwareRef, c.MalwareSummary, malSources, c.MalwareMismatch,
 			c.IsDeprecated, licenses, parents,
@@ -89,7 +89,7 @@ func copyComponentsTx(ctx context.Context, tx pgx.Tx, cs []domain.Component) err
 	}
 	_, err := tx.CopyFrom(ctx, pgx.Identifier{"components"}, []string{
 		"uuid", "project_uuid", "bom_uuid", "name", "version", "resolved_version",
-		"purl", "system", "relation",
+		"purl", "bom_ref", "system", "relation",
 		"is_toxic", "toxic_type", "toxic_desc", "toxic_commit",
 		"is_malware", "malware_id", "malware_ref", "malware_summary", "malware_sources", "malware_mismatch",
 		"is_deprecated", "licenses", "parents",

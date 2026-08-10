@@ -115,7 +115,7 @@ SELECT b.uuid, b.project_uuid, b.branch_uuid, b.format, COALESCE(b.hash,''), COA
 FROM boms b
 JOIN project_branches pb ON pb.uuid=b.branch_uuid
 WHERE b.project_uuid=$1 AND pb.is_default AND b.status IN ('ACTIVE','PARTIAL')
-ORDER BY CASE WHEN b.status='ACTIVE' THEN 0 ELSE 1 END, b.uploaded_at DESC LIMIT 1`, projectUUID).
+ORDER BY b.uploaded_at DESC, CASE WHEN b.status='ACTIVE' THEN 0 ELSE 1 END LIMIT 1`, projectUUID).
 		Scan(&b.UUID, &b.ProjectUUID, &b.BranchUUID, &b.Format, &b.Hash, &b.Status, &b.Raw, &summaryJSON, &b.UploadedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -218,7 +218,7 @@ func (r *PgBOMRepo) GetActiveByBranch(ctx context.Context, projectUUID, branchUU
 SELECT uuid, project_uuid, branch_uuid, format, COALESCE(hash,''), COALESCE(status,'ACTIVE'), raw, summary, uploaded_at
 FROM boms
 WHERE project_uuid=$1 AND branch_uuid=$2 AND status IN ('ACTIVE','PARTIAL')
-ORDER BY CASE WHEN status='ACTIVE' THEN 0 ELSE 1 END, uploaded_at DESC LIMIT 1`, projectUUID, branchUUID).
+ORDER BY uploaded_at DESC, CASE WHEN status='ACTIVE' THEN 0 ELSE 1 END LIMIT 1`, projectUUID, branchUUID).
 		Scan(&b.UUID, &b.ProjectUUID, &b.BranchUUID, &b.Format, &b.Hash, &b.Status, &b.Raw, &summaryJSON, &b.UploadedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {

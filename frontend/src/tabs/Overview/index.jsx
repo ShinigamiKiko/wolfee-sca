@@ -1,6 +1,42 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchTriage } from '../../lib/api'
+import { fetchTriage, fetchQualityGate } from '../../lib/api'
 import TrendChart from './TrendChart'
+
+// The verdict a pipeline gets from /api/v1/quality-gate. Shown here because it
+// is the one number that decides whether a build ships, and it combines the
+// SBOM with the container reports — neither tab alone tells the whole story.
+function GatePanel({ gate }) {
+  if (!gate) return null
+  const blocked = gate.gate === 'block'
+  const color = blocked ? 'var(--crit)' : 'var(--safe)'
+  const bg = blocked ? 'rgba(224,40,74,.06)' : 'rgba(10,158,126,.06)'
+  const bd = blocked ? 'rgba(224,40,74,.25)' : 'rgba(10,158,126,.25)'
+  const fromImages = (gate.blockers || []).filter(b => b.source === 'image').length
+  const fromSbom = (gate.blockers || []).length - fromImages
+  return (
+    <div style={{ background: bg, border: `1px solid ${bd}`, borderRadius: 12, padding: '14px 20px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--dim)', textTransform: 'uppercase', letterSpacing: '.08em' }}>Quality gate</span>
+        <span style={{ fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 6, background: blocked ? 'rgba(224,40,74,.12)' : 'rgba(10,158,126,.12)', color, border: `1px solid ${bd}`, letterSpacing: '.04em' }}>
+          {blocked ? 'BLOCKED' : 'PASSED'}
+        </span>
+        {gate.branch?.name && <span style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--sub)' }}>branch {gate.branch.name}</span>}
+      </div>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 11, color: 'var(--sub)' }}>
+        <span><b style={{ color: 'var(--text)', fontFamily: 'var(--mono)' }}>{gate.findingsTotal ?? 0}</b> SBOM findings{fromSbom > 0 ? ` · ${fromSbom} blocking` : ''}</span>
+        <span><b style={{ color: 'var(--text)', fontFamily: 'var(--mono)' }}>{gate.imageVulnsTotal ?? 0}</b> image findings in {gate.imageScans ?? 0} image{(gate.imageScans ?? 0) === 1 ? '' : 's'}{fromImages > 0 ? ` · ${fromImages} blocking` : ''}</span>
+      </div>
+      {blocked && (gate.blockers || []).length > 0 && (
+        <div style={{ fontSize: 11, color: 'var(--sub)', flexBasis: '100%' }}>
+          Top blocker: <b style={{ color: 'var(--text)', fontFamily: 'var(--mono)' }}>{gate.blockers[0].vulnerabilityId}</b>
+          {' on '}{gate.blockers[0].componentName}{gate.blockers[0].componentVersion ? `@${gate.blockers[0].componentVersion}` : ''}
+          {gate.blockers[0].source === 'image' && gate.blockers[0].image ? ` (image ${gate.blockers[0].image})` : ''}
+          {gate.blockers[0].policyWhy ? ` — ${gate.blockers[0].policyWhy}` : ''}
+        </div>
+      )}
+    </div>
+  )
+}
 
 const SEV_BARS = [
   { label: 'Critical', color: '#d04060', bg: 'rgba(208,64,96,.06)', key: 'C' },
@@ -45,12 +81,16 @@ export default function Overview({ project: p, active }) {
   const scanResults = p.scanResults || []
 
   const [triageCount, setTriageCount] = useState(0)
+  const [gate, setGate] = useState(null)
   useEffect(() => {
     const uuid = p._uuid || p.id
     if (!uuid) return
     let cancelled = false
     fetchTriage(uuid).then(entries => {
       if (!cancelled) setTriageCount((entries || []).length)
+    }).catch(() => {})
+    fetchQualityGate(uuid).then(result => {
+      if (!cancelled) setGate(result)
     }).catch(() => {})
     return () => { cancelled = true }
   }, [p._uuid, p.id])
@@ -127,6 +167,7 @@ export default function Overview({ project: p, active }) {
 
   return (
     <>
+      <GatePanel gate={gate} />
       <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
         <div style={{ padding: '16px 20px 0', fontSize: 11, fontWeight: 700, color: 'var(--dim)', textTransform: 'uppercase', letterSpacing: '.08em' }}>Vulnerability trend</div>
         <div style={{ padding: '14px 20px 0' }}><TrendChart project={p} active={active} /></div>

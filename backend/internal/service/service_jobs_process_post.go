@@ -22,6 +22,19 @@ func (s *Service) buildPostScanArtifacts(
 	findings := make([]domain.Finding, 0, len(fullDoc.Components))
 	m := jobMetrics{sevCounts: map[string]int{}}
 
+	// When the uploaded document already carries findings they are the truth;
+	// the scanner never ran, so the vulnerabilities come from the document and
+	// only the exploitability signals are filled in locally.
+	trustDocument := documentCarriesFindings(fullDoc)
+	var sbomVulns [][]domain.Vulnerability
+	if trustDocument {
+		sbomVulns = sbomVulnsByComponent(fullDoc)
+		s.enrichSBOMVulns(ctx, sbomVulns)
+		m.scanMode = "sbom"
+	} else {
+		m.scanMode = "scanner"
+	}
+
 	for i, c := range fullDoc.Components {
 		m.totalComp++
 		system, name, version, ok := parsePurl(c.Purl)
@@ -49,6 +62,9 @@ func (s *Service) buildPostScanArtifacts(
 		comp.Occurrences, comp.IntroducedBy = c.Occurrences, c.IntroducedBy
 		if system == "UNKNOWN" {
 			m.unknownComp++
+			if isOSPackagePurl(c.Purl) {
+				m.systemComp++
+			}
 			components = append(components, comp)
 			continue
 		}
@@ -59,24 +75,37 @@ func (s *Service) buildPostScanArtifacts(
 			continue
 		}
 		result, scanErr := scanCache[i].result, scanCache[i].scanErr
-		if scanErr != nil {
+		if scanErr != nil && !trustDocument {
 			m.scanFailedComp++
 			m.hadScanErrors = true
 			components = append(components, comp)
 			continue
 		}
 		m.parsedComp++
-		comp.ResolvedVersion, comp.IsToxic, comp.ToxicType, comp.ToxicDesc, comp.ToxicCommit = result.ResolvedVersion, result.Toxic, result.ToxicType, result.ToxicDesc, result.ToxicCommit
-		comp.IsMalware, comp.MalwareID, comp.MalwareRef = result.Malware, result.MalwareID, result.MalwareRef
-		comp.MalwareSummary, comp.MalwareSources, comp.MalwareMismatch = result.MalwareSummary, result.MalwareSources, result.MalwareMismatch
-		comp.IsDeprecated, comp.Licenses = result.IsDeprecated, result.Licenses
+		componentVulns := result.Vulnerabilities
+		if trustDocument {
+			componentVulns = sbomVulns[i]
+			comp.IsToxic, comp.ToxicType = c.Toxic.Found, c.Toxic.ProblemType
+			comp.ToxicDesc, comp.ToxicCommit = c.Toxic.Description, c.Toxic.CommitLink
+			comp.IsMalware, comp.MalwareID = c.Malware.Found, c.Malware.ID
+			comp.MalwareSummary, comp.MalwareRef = c.Malware.Summary, c.Malware.Reference
+		} else {
+			comp.ResolvedVersion, comp.IsToxic, comp.ToxicType, comp.ToxicDesc, comp.ToxicCommit = result.ResolvedVersion, result.Toxic, result.ToxicType, result.ToxicDesc, result.ToxicCommit
+			comp.IsMalware, comp.MalwareID, comp.MalwareRef = result.Malware, result.MalwareID, result.MalwareRef
+			comp.MalwareSummary, comp.MalwareSources, comp.MalwareMismatch = result.MalwareSummary, result.MalwareSources, result.MalwareMismatch
+			comp.IsDeprecated, comp.Licenses = result.IsDeprecated, result.Licenses
+		}
 
-		deduped := deduplicateVulns(result.Vulnerabilities)
+		deduped := deduplicateVulns(componentVulns)
 		vulnsForGate := deduped
 		if cfg.Thresholds.OnlyDirectDeps && relation != "direct" {
 			vulnsForGate = nil
 		}
-		gate := s.rules.EvaluatePostScan(vulnsForGate, result.Toxic, result.Malware, cfg, preMeta)
+		toxicFlag, malwareFlag := result.Toxic, result.Malware
+		if trustDocument {
+			toxicFlag, malwareFlag = c.Toxic.Found, c.Malware.Found
+		}
+		gate := s.rules.EvaluatePostScan(vulnsForGate, toxicFlag, malwareFlag, cfg, preMeta)
 
 		reachByVuln := make(map[string][3]string, len(c.Vulnerabilities))
 		for _, sv := range c.Vulnerabilities {
@@ -166,6 +195,19 @@ func (s *Service) buildPostScanArtifacts(
 					}
 				}
 			}
+			// A finding suppressed in an earlier scan carries its analysis
+			// state forward but used to keep the freshly computed blocking
+			// verdict, so an accepted CVE started failing the pipeline again on
+			// the next upload. Suppression always wins over the gate.
+			if current.Suppressed && strings.EqualFold(current.Gate, "block") {
+				current.Gate = "pass"
+				if current.PolicyAction == "" || strings.EqualFold(current.PolicyAction, "block") {
+					current.PolicyAction = "ignore"
+				}
+				if current.PolicyWhy == "" {
+					current.PolicyWhy = "suppressed by triage"
+				}
+			}
 			findings = append(findings, current)
 		}
 		components = append(components, comp)
@@ -191,15 +233,27 @@ func (s *Service) buildComponentEdgesAndRelinkFindings(job *domain.Job, fullDoc 
 		if scanCache[i].scanErr != nil {
 			continue
 		}
+		parentSystem := "UNKNOWN"
+		if i < len(fullDoc.Components) {
+			if sys, _, _, ok := parsePurl(fullDoc.Components[i].Purl); ok {
+				parentSystem = sys
+			}
+		}
 		for _, d := range scanCache[i].result.Deps {
 			if d.Name == "" {
 				continue
 			}
 			key := mkKey(d.Name, d.Version)
 			if _, ok := metaByKey[key]; !ok {
-				sys := "NPM"
-				purl := d.Purl
-				if purl == "" {
+				// The ecosystem comes from the dependency's own purl, falling
+				// back to the component the scan started from. Defaulting to NPM
+				// mislabelled every Maven, PyPI or composer dependency resolved
+				// beyond the SBOM, and the wrong label shows up in the UI.
+				sys, purl := parentSystem, d.Purl
+				if parsed, _, _, ok := parsePurl(d.Purl); ok {
+					sys = parsed
+				}
+				if purl == "" && sys == "NPM" {
 					purl = "pkg:npm/" + strings.ReplaceAll(strings.ReplaceAll(d.Name, "@", "%40"), "/", "%2F") + "@" + d.Version
 				}
 				metaByKey[key] = struct{ name, ver, sys, purl string }{d.Name, d.Version, sys, purl}
@@ -255,7 +309,13 @@ func (s *Service) buildComponentEdgesAndRelinkFindings(job *domain.Job, fullDoc 
 			findings[i].ComponentUUID = uuid
 			continue
 		}
-		newComp := domain.Component{UUID: newUUID(), ProjectUUID: job.ProjectUUID, BOMUUID: job.BOMUUID, Name: findings[i].ComponentName, Version: findings[i].ComponentVersion, System: "NPM", Relation: "transitive", Licenses: []string{}}
+		// Findings relinked to a package that is not in the SBOM still deserve
+		// their real ecosystem; "NPM" was a placeholder that reached the UI.
+		compSystem := "UNKNOWN"
+		if sys, _, _, ok := parsePurl(findings[i].ComponentPurl); ok {
+			compSystem = sys
+		}
+		newComp := domain.Component{UUID: newUUID(), ProjectUUID: job.ProjectUUID, BOMUUID: job.BOMUUID, Name: findings[i].ComponentName, Version: findings[i].ComponentVersion, System: compSystem, Relation: "transitive", Licenses: []string{}}
 		components = append(components, newComp)
 		compByKey[key] = newComp.UUID
 		findings[i].ComponentUUID = newComp.UUID

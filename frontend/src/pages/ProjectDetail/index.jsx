@@ -20,6 +20,7 @@ import {
 	fetchBomById,
 	fetchCVEBatch,
 	fetchProjectBranches,
+	fetchImportSummary,
 } from '../../lib/api'
 import { parseSbom, sbomFromComponents, sbomVulnsToFindings, enrichComponentsFromSbom } from './utils'
 import ActionButton from '../../components/ActionButton'
@@ -35,6 +36,57 @@ function getInitialTab() {
   return idx >= 0 ? idx : 0
 }
 
+
+// Everything the worker already knew but never told anyone: components it could
+// not scan, OS packages that belong to an image report, and scans that finished
+// only partially. Silence here is what made a completely empty report look like
+// a clean one.
+function ScanHealth({ summary }) {
+  if (!summary || summary.available === false) return null
+  const failed  = summary.scanFailedComponents || 0
+  const system  = summary.systemComponents || 0
+  const unknown = Math.max(0, (summary.unknownComponents || 0) - system)
+  const partial = String(summary.bomStatus || '').toUpperCase() === 'PARTIAL'
+  if (!failed && !system && !unknown && !partial) return null
+
+  const notes = []
+  if (failed) notes.push({
+    tone: 'crit',
+    text: `${failed} component${failed === 1 ? '' : 's'} could not be scanned — this report is incomplete.`,
+  })
+  if (partial) notes.push({
+    tone: 'warn',
+    text: 'Partial scan: some packages were skipped, so counts are lower than reality.',
+  })
+  if (system) notes.push({
+    tone: 'info',
+    text: `${system} OS package${system === 1 ? '' : 's'} (deb/rpm/apk) are not scanned here. Upload the container report in the Images tab to see their vulnerabilities.`,
+  })
+  if (unknown) notes.push({
+    tone: 'dim',
+    text: `${unknown} component${unknown === 1 ? '' : 's'} have no recognizable purl and were skipped.`,
+  })
+
+  const palette = {
+    crit: { fg: 'var(--crit)', bg: 'rgba(224,40,74,.06)',  bd: 'rgba(224,40,74,.25)' },
+    warn: { fg: 'var(--high)', bg: 'rgba(200,112,48,.06)', bd: 'rgba(200,112,48,.25)' },
+    info: { fg: 'var(--accent)', bg: 'rgba(26,95,255,.05)', bd: 'rgba(26,95,255,.2)' },
+    dim:  { fg: 'var(--sub)',  bg: 'var(--card)',          bd: 'var(--border)' },
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '0 0 12px' }}>
+      {notes.map((n, i) => {
+        const c = palette[n.tone]
+        return (
+          <div key={i} style={{ fontSize: 11, color: c.fg, background: c.bg, border: `1px solid ${c.bd}`, borderRadius: 8, padding: '7px 12px' }}>
+            {n.text}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function ProjectDetail({ store, pid, onBack, auth }) {
   const [tab, setTab] = useState(getInitialTab)
 	const [err, setErr] = useState(null)
@@ -45,6 +97,9 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
   const [batchSnapshot, setBatchSnapshot] = useState(null)
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  // The store hydrates the default branch only; scan health must follow the
+  // branch the user is actually looking at.
+  const [branchSummary, setBranchSummary] = useState(null)
   const abortRef = useRef(null)
 
   useEffect(() => () => { abortRef.current?.abort() }, [])
@@ -103,6 +158,15 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
 			.finally(() => setBranchesLoading(false))
 		return () => ctrl.abort()
 	}, [apiId])
+
+	useEffect(() => {
+		if (!apiId || selectedBranch == null) return
+		const ctrl = new AbortController()
+		fetchImportSummary(apiId, ctrl.signal, selectedBranch)
+			.then(result => setBranchSummary(result))
+			.catch(() => setBranchSummary(null))
+		return () => ctrl.abort()
+	}, [apiId, selectedBranch])
 
 	useEffect(() => {
 		if (!p || selectedBranch == null) return
@@ -532,10 +596,9 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
 
   const pkgCount    = visibleP.pkgs || 0
   const totalCves   = pView.t || 0
-  const projectGate = pView.gate
-  const summary     = visibleP.importSummary
+  const summary     = branchSummary || visibleP.importSummary
 
-  const SummaryPanel = null
+  const SummaryPanel = <ScanHealth summary={summary} />
 
   return (
     <div className="pg" style={{paddingBottom:0,display:'flex',flexDirection:'column',height:'100%',overflow:'hidden'}}>
@@ -615,6 +678,7 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
       </div>
 
       <div style={{flex:1,overflowY:'auto'}}>
+        <div className="pg" style={{paddingTop:0,paddingBottom:0}}>{SummaryPanel}</div>
         <div className={`dtab-section${tab===0?' on':''}`}>
           <div className="pg"><Overview project={pView} active={tab===0}/></div>
         </div>

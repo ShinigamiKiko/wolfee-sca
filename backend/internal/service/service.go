@@ -71,6 +71,7 @@ type Stores struct {
 	Jobs          repository.JobRepository
 	Rules         repository.RulesRepository
 	ImageScans    repository.ImageScanRepository
+	PortfolioGate repository.PortfolioGateRepository
 
 	Users   repository.UserRepository
 	Teams   repository.TeamRepository
