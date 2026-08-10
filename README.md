@@ -24,16 +24,21 @@ Open http://localhost:8085
 
 ## Build speed
 
-The first `docker compose up --build` creates `wolfee-vuln-data:local` and
-downloads the offline OSV, NVD, PoC, malware, and Grype data. That is the one
-long build. Later application rebuilds reuse that image and only compile the
-Go server and React application.
-
-Refresh the data explicitly when needed:
+The first `docker compose build` downloads the offline OSV, NVD, EPSS, KEV, PoC,
+malware and Grype corpus inside the backend image. That is the one long build —
+expect tens of minutes and several GB. Docker caches those layers, so later
+rebuilds only recompile the Go server and the React application:
 
 ```bash
-docker compose build backend-data
 docker compose build backend frontend
+docker compose up -d
+```
+
+To refresh the vulnerability corpus itself, invalidate its layers by rebuilding
+without cache:
+
+```bash
+docker compose build --no-cache backend
 ```
 
 ## Authentication
@@ -205,18 +210,52 @@ migrations/     SQL migration files (auto-applied at startup)
 
 See `.env.example` for all options.
 
+## Known limitations
+
+Things the platform deliberately does not do yet, so you can plan around them
+instead of discovering them mid-triage.
+
+**Operating-system packages are scanned through the image endpoint, not the SBOM
+one.** `pkg:deb`, `pkg:rpm`, `pkg:apk` and `pkg:alpm` components uploaded to
+`/api/v1/bom` are recorded but not resolved — the dependency scanner has no
+distro-aware backport logic, and reporting a backported package as vulnerable is
+worse than not reporting it. Upload a container report instead; the scan summary
+tells you how many system packages it saw (`systemComponents`).
+
+**The CLI cannot push container reports.** `wolfee scan --image --server …`
+uploads nothing; image reports reach the platform through the UI only. Language
+dependencies do upload, enriched.
+
+**Findings inside an uploaded document are trusted wholesale.** If any component
+in the document carries vulnerabilities, the server takes the document's findings
+as authoritative and does not scan any component itself (`scanMode: sbom` in the
+summary). A partially enriched document therefore reports its unenriched
+components as clean. Documents without findings are scanned normally
+(`scanMode: scanner`).
+
+**Grype is disabled by default.** `WOLFEE_GRYPE_HELPER=false` — the binary and
+its database are baked into the image, but running it on every scan costs time,
+so enabling it is an explicit choice.
+
+**Suppressions are project-wide by vulnerability ID.** Triaging a CVE silences it
+for the whole project, not for one package.
+
+**The portfolio report covers default branches.** `/api/v1/quality-gate` returns
+one row per project, evaluated on its default branch; other branches are
+available per project at `/api/v1/quality-gate/project/<uuid>?branch=<name>`.
+
 ## Production deployment
 
 See [DEPLOY.md](DEPLOY.md) — TLS/ingress, secrets, rate limiting, BOM
 retention, backup/restore, upgrades, and a production checklist.
 # Build speed
 
-The first `docker compose up --build` creates `wolfee-vuln-data:local`. It
-downloads the offline vulnerability corpus and can take a long time. Later
-application rebuilds reuse that image and only compile the Go server / React
-application. Refresh the corpus explicitly with:
+The first `docker compose build` bakes the offline vulnerability corpus into the
+backend image and takes a long time. Later rebuilds reuse those cached layers
+and only recompile the Go server and the React application:
 
 ```bash
-docker compose build backend-data
 docker compose build backend frontend
 ```
+
+Refresh the corpus with `docker compose build --no-cache backend`.

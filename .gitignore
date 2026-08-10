@@ -1,0 +1,30 @@
+# Local configuration. Holds GITHUB_TOKEN, NVD_API_KEY, SONATYPE_TOKEN,
+# VULNDB_CLIENT_SECRET and WOLFEE_JWT_SECRET — never commit it. Start from
+# .env-example instead.
+.env
+.env.local
+*.env.local
+
+# Installed dependencies and build output: reproducible from package-lock.json
+# and vite, platform-specific, and enormous in a diff.
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# Go build artifacts
+backend/sca-server
+backend/cmd/server/server
+*.exe
+*.test
+*.out
+
+# Editors and OS noise
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs and local scratch data
+*.log
+/data/
+/tmp/
