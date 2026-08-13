@@ -92,7 +92,7 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		return fmt.Errorf("worker: %w", err)
 	}
 	if !processed {
-		w.logger.Println("[worker] no pending jobs")
+		return nil
 	}
 	return nil
 }

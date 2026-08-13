@@ -9,7 +9,6 @@ import (
 )
 
 func (s *Service) runGrypePostFinalize(projectUUID, bomUUID, jobUUID string, rawSBOM []byte) {
-	fmt.Printf("[worker][grype] async task queued job=%s bom=%s project=%s sbom_bytes=%d\n", jobUUID, bomUUID, projectUUID, len(rawSBOM))
 	s.bgWG.Add(1)
 	go func() {
 		defer s.bgWG.Done()
@@ -17,15 +16,12 @@ func (s *Service) runGrypePostFinalize(projectUUID, bomUUID, jobUUID string, raw
 		defer cancel()
 
 		start := time.Now()
-		fmt.Printf("[worker][grype] async start project=%s bom=%s raw_len=%d\n", projectUUID, bomUUID, len(rawSBOM))
-		grypeAdds, rawMatches, err := runGrypeOnSBOM(ctx, bomUUID, rawSBOM)
+		grypeAdds, _, err := runGrypeOnSBOM(ctx, bomUUID, rawSBOM)
 		if err != nil {
 			fmt.Printf("[worker][grype] failed bom=%s err=%v\n", bomUUID, err)
 			return
 		}
-		fmt.Printf("[worker][grype] exec done bom=%s matches=%d raw=%d err=%v\n", bomUUID, len(grypeAdds), rawMatches, err)
 		if len(grypeAdds) == 0 {
-			fmt.Printf("[worker][grype] no matches bom=%s (%s)\n", bomUUID, time.Since(start).Round(time.Millisecond))
 			return
 		}
 
@@ -100,7 +96,6 @@ func (s *Service) runGrypePostFinalize(projectUUID, bomUUID, jobUUID string, raw
 		}
 
 		if len(added) == 0 && updated == 0 {
-			fmt.Printf("[worker][grype] only duplicates bom=%s (%s)\n", bomUUID, time.Since(start).Round(time.Millisecond))
 			return
 		}
 		for i := range added {

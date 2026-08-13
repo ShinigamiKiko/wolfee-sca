@@ -123,17 +123,13 @@ export async function fetchBomById(bomUuid, signal) {
   if (!bomUuid) return null
   const res = await fetch(`/api/v1/bom/id/${encodeURIComponent(bomUuid)}`, { signal })
   if (!res.ok) return null
-  const raw = await res.text()
-  console.info(`[wolfee][api] fetchBomById bom=${bomUuid} bytes=${raw.length}`)
-  return raw
+  return res.text()
 }
 
 export async function fetchScanHistory(projectUuid, signal, branch) {
 	const res = await fetch(withBranch(`/api/v1/scan/project/${encodeURIComponent(projectUuid)}`, branch), { signal })
   if (!res.ok) return []
-  const jobs = await res.json()
-  console.info(`[wolfee][api] fetchScanHistory project=${projectUuid} jobs=${Array.isArray(jobs) ? jobs.length : 0}`)
-  return jobs
+  return res.json()
 }
 
 export async function fetchFindings(projectUuid, signal, branch) {
@@ -200,18 +196,14 @@ export async function fetchFindingsByBOM(bomUuid, signal) {
     { signal }
   )
   if (!res.ok) return []
-  const findings = await res.json()
-  console.info(`[wolfee][api] fetchFindingsByBOM bom=${bomUuid} findings=${Array.isArray(findings) ? findings.length : 0}`)
-  return findings
+  return res.json()
 }
 
 export async function fetchComponentsByBOM(bomUuid, signal) {
   if (!bomUuid) return []
   const res = await fetch(`/api/v1/component/bom/${encodeURIComponent(bomUuid)}?pageSize=10000`, { signal })
   if (!res.ok) return []
-  const components = await res.json()
-  console.info(`[wolfee][api] fetchComponentsByBOM bom=${bomUuid} components=${Array.isArray(components) ? components.length : 0}`)
-  return components
+  return res.json()
 }
 
 export async function fetchMetrics(projectUuid, signal, branch) {

@@ -337,7 +337,6 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
     setScanStatus(`Uploading SBOM…`)
 
     try {
-      console.info(`[wolfee][sbom-tab] upload started project=${apiId}`)
 		const upload = await uploadBom(apiId, bomFile, ctrl.signal, selectedBranch)
       const processingStartedAt = Date.now()
       const renderProcessing = () => {
@@ -366,13 +365,8 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
 			fetchComponents(apiId, ctrl.signal, selectedBranch),
 			fetchFindings(apiId, ctrl.signal, selectedBranch),
           ])
-      const backendCount = Array.isArray(components) ? components.length : 0
-      const localCount = Array.isArray(parsed?.components) ? parsed.components.length : 0
-      console.info(`[wolfee][sbom-tab] component-count local=${localCount} backend=${backendCount} bom=${bomUUID || '-'}`)
-
       const enrichedComponents = enrichComponentsFromSbom(components, parsed?.components)
       const sbomFindings = sbomVulnsToFindings(parsed?.sbomVulns || [], parsed?.components || [])
-      console.info(`[wolfee][sbom-tab] sbomVulns=${parsed?.sbomVulns?.length||0} sbomFindings=${sbomFindings.length}`)
 
       function mergeWithEnrichment(sbom, backend) {
         const sbomArr = Array.isArray(sbom) ? sbom : []
@@ -415,8 +409,6 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
           const compKey = f?.component ? `${f.component.purl || ''}|${f.component.name || ''}@${f.component.version || ''}` : ''
           if (keys.some(k => byId.has(`${compKey}::${k}`))) placeOrMerge(f)
         }
-        const sbomOnlyUnknown = sbomArr.filter(f => !(f.vulnerability?.severity || '').match(/^(CRITICAL|HIGH|MEDIUM|LOW)$/i)).length
-        console.info(`[wolfee][enrich] sbom=${sbomArr.length} backend=${backendArr.length} merged=${slots.length} sbom_unknown=${sbomOnlyUnknown}`)
         return slots
       }
       function mergeFindingPair(a, b) {
@@ -474,10 +466,6 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
         .map(f => { const v = f.vulnerability || {}; return v.cve || v.vulnId || v.id || '' })
         .filter(id => /^CVE-/i.test(id))
       const nvdMap = await fetchCVEBatch(noMatchCVEs, ctrl.signal).catch(() => ({}))
-      if (noMatchCVEs.length > 0) {
-        const resolved = Object.entries(nvdMap).filter(([, v]) => v?.severity).map(([id, v]) => `${id}=${v.severity}`)
-        console.info(`[wolfee][nvd-batch] queried=${noMatchCVEs.length} resolved=${resolved.length}${resolved.length ? ' ' + resolved.join(' ') : ''}`)
-      }
       function applyNVD(findingsArr) {
         if (!Object.keys(nvdMap).length) return findingsArr
         return findingsArr.map(f => {
@@ -518,7 +506,6 @@ export default function ProjectDetail({ store, pid, onBack, auth }) {
           }
         })
       }
-      console.info(`[wolfee][sbom-tab] upload completed project=${apiId} bom=${bomUUID || '-'}`)
       setScanStatus('')
     } catch (e) {
       setScanStatus('')
