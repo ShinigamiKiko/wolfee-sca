@@ -63,10 +63,7 @@ func (s *Service) processJob(ctx context.Context, job *domain.Job) (retErr error
 	fmt.Printf("[worker] finalize done job=%s\n", job.UUID)
 
 	if grypeHelperEnabled() {
-		fmt.Printf("[worker][grype] scheduling job=%s project=%s bom=%s raw_len=%d\n", job.UUID, job.ProjectUUID, job.BOMUUID, len(bom.Raw))
 		s.runGrypePostFinalize(job.ProjectUUID, job.BOMUUID, job.UUID, bom.Raw)
-	} else {
-		fmt.Printf("[worker][grype] helper disabled (set WOLFEE_GRYPE_HELPER=true) bom=%s project=%s\n", job.BOMUUID, job.ProjectUUID)
 	}
 	fmt.Printf("[worker] processJob finish job=%s project=%s bom=%s\n", job.UUID, job.ProjectUUID, job.BOMUUID)
 	return nil

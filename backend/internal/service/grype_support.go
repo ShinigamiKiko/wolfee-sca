@@ -121,13 +121,9 @@ func ensureGrypeBinary(ctx context.Context) (string, error) {
 	if st.Mode()&0o111 == 0 {
 		return "", fmt.Errorf("grype binary is not executable: %s", binPath)
 	}
-	fmt.Printf("[worker][grype] using image binary: %s\n", binPath)
 	versionCmd := exec.CommandContext(ctx, binPath, "version")
-	versionOut, versionErr := versionCmd.CombinedOutput()
-	if versionErr != nil {
-		fmt.Printf("[worker][grype] version check failed err=%v out=%s\n", versionErr, string(versionOut))
-	} else {
-		fmt.Printf("[worker][grype] version=%s\n", strings.TrimSpace(string(versionOut)))
+	if _, err := versionCmd.Output(); err != nil {
+		return "", fmt.Errorf("grype version check failed: %w", err)
 	}
 	return binPath, nil
 }

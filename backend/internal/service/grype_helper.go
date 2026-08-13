@@ -100,8 +100,6 @@ func runGrypeOnSBOM(ctx context.Context, bomUUID string, raw []byte) ([]domain.F
 	}
 
 	baseArgs := []string{"sbom:" + sbomPath, "-o", "json", "--add-cpes-if-none"}
-	fmt.Printf("[worker][grype] exec bin=%s db_dir=%s bom=%s\n", bin, grypeDBDir(), bomUUID)
-	fmt.Printf("[worker][grype] sbom temp path=%s\n", sbomPath)
 	withDBEnv := append(os.Environ(),
 		"GRYPE_CHECK_FOR_APP_UPDATE=false",
 		"GRYPE_DB_CACHE_DIR="+grypeDBDir(),
@@ -111,45 +109,12 @@ func runGrypeOnSBOM(ctx context.Context, bomUUID string, raw []byte) ([]domain.F
 		return nil, 0, err
 	}
 	if len(parsed.Matches) == 0 {
-		fmt.Printf("[worker][grype] zero matches with GRYPE_DB_CACHE_DIR=%s, retrying with default grype cache\n", grypeDBDir())
-		debugPath := filepath.Join(os.TempDir(), fmt.Sprintf("wolfee-grype-debug-%s.json", bomUUID))
-		if writeErr := os.WriteFile(debugPath, raw, 0o600); writeErr != nil {
-			fmt.Printf("[worker][grype] debug sbom write failed path=%s err=%v\n", debugPath, writeErr)
-		} else {
-			fmt.Printf("[worker][grype] debug sbom saved path=%s\n", debugPath)
-			fmt.Printf("[worker][grype] manual repro cmd=%q\n", append([]string{bin}, append([]string{"sbom:" + debugPath}, baseArgs[1:]...)...))
-		}
 		defaultEnv := append(os.Environ(), "GRYPE_CHECK_FOR_APP_UPDATE=false")
 		retryParsed, retryErr := execGrypeJSON(ctx, bin, baseArgs, defaultEnv)
 		if retryErr != nil {
-			fmt.Printf("[worker][grype] fallback run failed: %v\n", retryErr)
+			return nil, 0, fmt.Errorf("grype fallback failed: %w", retryErr)
 		} else {
 			parsed = retryParsed
-		}
-	}
-	fmt.Printf("[worker][grype] raw matches from grype=%d\n", len(parsed.Matches))
-	if len(parsed.Matches) > 0 {
-		const maxRawLog = 30
-		lim := len(parsed.Matches)
-		if lim > maxRawLog {
-			lim = maxRawLog
-		}
-		for i := 0; i < lim; i++ {
-			m := parsed.Matches[i]
-			vulnID := strings.TrimSpace(m.Vulnerability.ID)
-			if vulnID == "" && len(m.RelatedVulnerabilities) > 0 {
-				vulnID = strings.TrimSpace(m.RelatedVulnerabilities[0].ID)
-			}
-			name, version := artifactIdentity(m.Artifact.Name, m.Artifact.Version, m.Artifact.PURL)
-			fmt.Printf(
-				"[worker][grype][raw][%d/%d] pkg=%s@%s vuln=%s sev=%s fix_versions=%d\n",
-				i+1, len(parsed.Matches),
-				name, version, vulnID, strings.ToUpper(strings.TrimSpace(m.Vulnerability.Severity)),
-				len(m.Vulnerability.Fix.Versions),
-			)
-		}
-		if len(parsed.Matches) > maxRawLog {
-			fmt.Printf("[worker][grype][raw] ... and %d more raw matches\n", len(parsed.Matches)-maxRawLog)
 		}
 	}
 
@@ -276,47 +241,15 @@ func runGrypeOnSBOM(ctx context.Context, bomUUID string, raw []byte) ([]domain.F
 			Vulnerability:     v,
 		})
 	}
-	fmt.Printf("[worker][grype] normalized matches kept=%d\n", len(findings))
-	fmt.Printf("[worker][grype] exec done bom=%s matches=%d\n", bomUUID, len(findings))
-	if len(findings) > 0 {
-		const maxLog = 25
-		lim := len(findings)
-		if lim > maxLog {
-			lim = maxLog
-		}
-		for i := 0; i < lim; i++ {
-			f := findings[i]
-			fmt.Printf(
-				"[worker][grype] match[%d/%d] pkg=%s@%s vuln=%s sev=%s cvss3=%.1f cvss4=%.1f epss=%.5f pct=%.3f scope3=%q scope4=%q fix=%s\n",
-				i+1, len(findings),
-				f.ComponentName, f.ComponentVersion,
-				f.Vulnerability.ID, f.Vulnerability.Severity,
-				f.Vulnerability.CVSS3, f.Vulnerability.CVSS4,
-				f.Vulnerability.EPSS, f.Vulnerability.EPSSPct,
-				f.Vulnerability.CVSS3Scope, f.Vulnerability.CVSS4Scope,
-				f.Vulnerability.Fix,
-			)
-		}
-		if len(findings) > maxLog {
-			fmt.Printf("[worker][grype] ... and %d more matches\n", len(findings)-maxLog)
-		}
-	}
 	return findings, len(parsed.Matches), nil
 }
 
 func execGrypeJSON(ctx context.Context, bin string, args []string, env []string) (grypeOutput, error) {
-	fmt.Printf("[worker][grype] argv=%q\n", args)
-	fmt.Printf("[worker][grype] env GRYPE_DB_CACHE_DIR=%q\n", os.Getenv("GRYPE_DB_CACHE_DIR"))
 	cmd := exec.CommandContext(ctx, bin, args...)
 	if len(env) > 0 {
 		cmd.Env = env
 	}
 	out, err := cmd.Output()
-	if len(out) > 0 {
-		headLen := min(2000, len(out))
-		fmt.Printf("[worker][grype] stdout head=%s\n", string(out[:headLen]))
-	}
-	fmt.Printf("[worker][grype] stdout size=%d\n", len(out))
 	if err != nil {
 		stderr := ""
 		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
@@ -325,23 +258,9 @@ func execGrypeJSON(ctx context.Context, bin string, args []string, env []string)
 		}
 		return grypeOutput{}, fmt.Errorf("grype failed: %w stderr_head=%q", err, stderr)
 	}
-	var probe map[string]any
-	if probeErr := json.Unmarshal(out, &probe); probeErr != nil {
-		fmt.Printf("[worker][grype] probe map unmarshal failed err=%v\n", probeErr)
-	} else {
-		if mm, ok := probe["matches"].([]any); ok {
-			fmt.Printf("[worker][grype] probe map matches len=%d\n", len(mm))
-		} else {
-			fmt.Printf("[worker][grype] probe map matches missing or non-array type=%T\n", probe["matches"])
-		}
-	}
 	var parsed grypeOutput
 	if err := json.Unmarshal(out, &parsed); err != nil {
 		return grypeOutput{}, fmt.Errorf("decode grype json: %w", err)
-	}
-	if len(parsed.Matches) == 0 && len(out) > 0 {
-		headLen := min(2000, len(out))
-		fmt.Printf("[worker][grype] zero parsed matches, raw head=%s\n", string(out[:headLen]))
 	}
 	return parsed, nil
 }

@@ -87,8 +87,33 @@ func (s *Service) buildPostScanArtifacts(
 			componentVulns = sbomVulns[i]
 			comp.IsToxic, comp.ToxicType = c.Toxic.Found, c.Toxic.ProblemType
 			comp.ToxicDesc, comp.ToxicCommit = c.Toxic.Description, c.Toxic.CommitLink
+			if comp.ToxicType == "" {
+				comp.ToxicType = c.Toxic.LegacyType
+			}
+			if comp.ToxicType == "" {
+				comp.ToxicType = strings.Join(c.Toxic.Categories, ", ")
+			}
+			if comp.ToxicDesc == "" {
+				comp.ToxicDesc = strings.Join(c.Toxic.Notes, "; ")
+			}
+			if comp.ToxicCommit == "" {
+				comp.ToxicCommit = c.Toxic.LegacyLink
+			}
 			comp.IsMalware, comp.MalwareID = c.Malware.Found, c.Malware.ID
 			comp.MalwareSummary, comp.MalwareRef = c.Malware.Summary, c.Malware.Reference
+			comp.MalwareMismatch = c.Malware.Mismatch
+			for _, source := range c.Malware.Sources {
+				value := source.URL
+				if value == "" {
+					value = source.ID
+				}
+				if value == "" {
+					value = source.Name
+				}
+				if value != "" {
+					comp.MalwareSources = append(comp.MalwareSources, value)
+				}
+			}
 		} else {
 			comp.ResolvedVersion, comp.IsToxic, comp.ToxicType, comp.ToxicDesc, comp.ToxicCommit = result.ResolvedVersion, result.Toxic, result.ToxicType, result.ToxicDesc, result.ToxicCommit
 			comp.IsMalware, comp.MalwareID, comp.MalwareRef = result.Malware, result.MalwareID, result.MalwareRef

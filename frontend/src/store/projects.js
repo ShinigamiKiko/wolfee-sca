@@ -238,15 +238,6 @@ export function useProjects() {
       const built = buildFindingsResults(p, findings, components, opts)
       const scanRecord = built.scanRecord
 
-      console.info(
-        `[wolfee][sbom-tab] scan saved` +
-        ` project=${id}` +
-        ` bom=${scanRecord.bomUUID || '-'}` +
-        ` scans=${built.updatedScans.length}` +
-        ` pkgs=${scanRecord.pkgs || 0}` +
-        ` vulns=${scanRecord.t || 0}`,
-      )
-
       return {
         ...p,
         st: 'scanned',
