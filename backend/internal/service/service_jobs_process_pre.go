@@ -40,8 +40,8 @@ type jobBOMComponentVuln struct {
 // jobBOMDocumentVuln is the CycloneDX 1.4+ shape, used by trivy, grype and
 // anything else that writes a standards-compliant enriched SBOM.
 type jobBOMDocumentVuln struct {
-	ID      string `json:"id"`
-	Source  struct {
+	ID     string `json:"id"`
+	Source struct {
 		Name string `json:"name"`
 	} `json:"source"`
 	Ratings []struct {
@@ -82,17 +82,27 @@ type jobBOMDocument struct {
 			ID        string `json:"id"`
 			Summary   string `json:"summary"`
 			Reference string `json:"reference"`
+			Sources   []struct {
+				Name string `json:"name"`
+				ID   string `json:"id"`
+				URL  string `json:"url"`
+			} `json:"sources"`
+			Mismatch string `json:"discrepancy"`
 		} `json:"malware"`
 		Toxic struct {
-			Found       bool   `json:"found"`
-			ProblemType string `json:"problemType"`
-			Description string `json:"description"`
-			CommitLink  string `json:"commitLink"`
+			Found       bool     `json:"found"`
+			ProblemType string   `json:"problemType"`
+			LegacyType  string   `json:"problem_type"`
+			Description string   `json:"description"`
+			CommitLink  string   `json:"commitLink"`
+			LegacyLink  string   `json:"commit_link"`
+			Categories  []string `json:"categories"`
+			Notes       []string `json:"notes"`
 		} `json:"toxic"`
 		Vulnerabilities []jobBOMComponentVuln `json:"vulnerabilities"`
 	} `json:"components"`
 	Vulnerabilities []jobBOMDocumentVuln `json:"vulnerabilities"`
-	Dependencies []struct {
+	Dependencies    []struct {
 		Ref       string   `json:"ref"`
 		DependsOn []string `json:"dependsOn"`
 	} `json:"dependencies"`
